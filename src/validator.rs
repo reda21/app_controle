@@ -123,6 +123,15 @@ pub fn compute_cnas_nss_key(corps_10: &str) -> Option<String> {
 /// Formate un montant en centimes en chaîne lisible (ex: 8754448 -> "87 544,48")
 /// avec une seule allocation de `String`.
 pub fn format_centimes(centimes: u64) -> String {
+    format_centimes_sep(centimes, ',')
+}
+
+/// Formate un montant en centimes pour l'édition avec point décimal (ex: 1135225 -> "11 352.25").
+pub fn format_centimes_dot(centimes: u64) -> String {
+    format_centimes_sep(centimes, '.')
+}
+
+fn format_centimes_sep(centimes: u64, decimal_sep: char) -> String {
     let mut dinars = centimes / 100;
     let cents = centimes % 100;
 
@@ -147,11 +156,147 @@ pub fn format_centimes(centimes: u64) -> String {
         if i > 0 && i % 3 == 0 {
             out.push(' ');
         }
-    }{
-                'A'
-            }
-    let _ = write!(out, ",{cents:02}");
+    }
+    let _ = write!(out, "{decimal_sep}{cents:02}");
     out
+}
+
+/// Nettoie la saisie temps réel d'un montant :
+/// - autorise uniquement les chiffres, espaces et un seul séparateur décimal (`.` ou `,`, normalisé en `.`)
+/// - bloque à 11 chiffres maximum avant la virgule (= 13 chiffres maximum en centimes)
+/// - bloque à 2 chiffres maximum après la virgule.
+pub fn sanitize_montant_input(input: &str) -> String {
+    let max_int_digits = MONTANT_LEN - 2; // 11 chiffres entiers + 2 centimes = 13 chiffres max
+    let mut out = String::with_capacity(input.len());
+    let mut int_digits = 0usize;
+    let mut frac_digits = 0usize;
+    let mut seen_sep = false;
+
+    for ch in input.chars() {
+        match ch {
+            '0'..='9' => {
+                if !seen_sep {
+                    if int_digits < max_int_digits {
+                        out.push(ch);
+                        int_digits += 1;
+                    }
+                } else if frac_digits < 2 {
+                    out.push(ch);
+                    frac_digits += 1;
+                }
+            }
+            '.' | ',' => {
+                if !seen_sep {
+                    out.push('.');
+                    seen_sep = true;
+                }
+            }
+            ' ' | '\u{00A0}' => {
+                if !seen_sep && !out.is_empty() && !out.ends_with(' ') {
+                    out.push(' ');
+                }
+            }
+            _ => {}
+        }
+    }
+
+    out
+}
+
+/// Retourne le nombre de chiffres équivalent en centimes (max 13) pour le compteur UI.
+pub fn montant_centimes_digit_count(input: &str) -> usize {
+    let cleaned: String = input.chars().filter(|c| !c.is_whitespace()).collect();
+    if cleaned.is_empty() {
+        return 0;
+    }
+    let (int_part, frac_part) = match cleaned.find(|c| c == '.' || c == ',') {
+        Some(pos) => (&cleaned[..pos], Some(&cleaned[pos + 1..])),
+        None => (cleaned.as_str(), None),
+    };
+    let int_digits = int_part.chars().filter(|c| c.is_ascii_digit()).count();
+    let frac_digits = frac_part
+        .map(|f| f.chars().filter(|c| c.is_ascii_digit()).count())
+        .unwrap_or(0);
+    if int_digits == 0 && frac_digits == 0 {
+        return 0;
+    }
+    // En centimes, la partie entière occupe `int_digits` chiffres + toujours 2 chiffres pour les centimes.
+    int_digits.max(1) + 2
+}
+
+/// Convertit un montant saisi (ex: "11 352.25", "11352,5", "11352") en centimes (`u64`).
+/// Refuse plus de 2 décimales et tout montant dépassant 13 chiffres en centimes (99 999 999 999.99).
+pub fn parse_montant_to_centimes(input: &str, field_label: &str) -> Result<u64, String> {
+    let cleaned: String = input.chars().filter(|c| !c.is_whitespace()).collect();
+    if cleaned.is_empty() {
+        return Err(format!("Erreur {field_label} : veuillez saisir un montant."));
+    }
+
+    let sep_count = cleaned.chars().filter(|&c| c == '.' || c == ',').count();
+    if sep_count > 1 {
+        return Err(format!(
+            "Erreur {field_label} : un seul séparateur décimal autorisé (actuellement '{input}')."
+        ));
+    }
+
+    let (int_part, frac_part) = match cleaned.find(|c| c == '.' || c == ',') {
+        Some(pos) => (&cleaned[..pos], &cleaned[pos + 1..]),
+        None => (cleaned.as_str(), ""),
+    };
+
+    if !int_part.chars().all(|c| c.is_ascii_digit())
+        || !frac_part.chars().all(|c| c.is_ascii_digit())
+    {
+        return Err(format!(
+            "Erreur {field_label} : utilisez uniquement des chiffres et un point décimal (ex: 11 352.25)."
+        ));
+    }
+
+    if int_part.is_empty() && frac_part.is_empty() {
+        return Err(format!("Erreur {field_label} : veuillez saisir un montant."));
+    }
+
+    if frac_part.len() > 2 {
+        return Err(format!(
+            "Erreur {field_label} : maximum 2 chiffres après la virgule (actuellement '{input}')."
+        ));
+    }
+
+    let max_int_digits = MONTANT_LEN - 2;
+    let int_trimmed = int_part.trim_start_matches('0');
+    if int_trimmed.len() > max_int_digits {
+        return Err(format!(
+            "Erreur {field_label} : maximum {MONTANT_LEN} chiffres en centimes ({max_int_digits} chiffres avant la virgule)."
+        ));
+    }
+
+    let dinars: u64 = if int_part.is_empty() {
+        0
+    } else {
+        int_part.parse::<u64>().map_err(|_| {
+            format!("Erreur {field_label} : montant trop grand (maximum {MONTANT_LEN} chiffres).")
+        })?
+    };
+
+    let cents: u64 = match frac_part.len() {
+        0 => 0,
+        1 => frac_part.parse::<u64>().unwrap_or(0) * 10,
+        2 => frac_part.parse::<u64>().unwrap_or(0),
+        _ => unreachable!(),
+    };
+
+    let total = dinars
+        .checked_mul(100)
+        .and_then(|v| v.checked_add(cents))
+        .ok_or_else(|| format!("Erreur {field_label} : montant trop grand."))?;
+
+    if total > 9_999_999_999_999 {
+        return Err(format!(
+            "Erreur {field_label} : dépasse la limite de {MONTANT_LEN} chiffres en centimes."
+        ));
+    }
+
+    Ok(total)
 }
 
 /// Normalise un nom/prénom en MAJUSCULES ASCII sans accents ni espaces superflus.
@@ -206,19 +351,8 @@ pub fn validate_editor_fields(
         ));
     }
 
-    let m1_t = montant1.trim();
-    if m1_t.is_empty() || m1_t.len() > MONTANT_LEN || !m1_t.chars().all(|c| c.is_ascii_digit()) {
-        return Err(format!(
-            "Erreur Net à payer : saisissez entre 1 et {MONTANT_LEN} chiffres sans virgule ni espace (actuellement '{m1_t}')."
-        ));
-    }
-
-    let m2_t = montant2.trim();
-    if m2_t.is_empty() || m2_t.len() > MONTANT_LEN || !m2_t.chars().all(|c| c.is_ascii_digit()) {
-        return Err(format!(
-            "Erreur Prime rend. : saisissez entre 1 et {MONTANT_LEN} chiffres sans virgule ni espace (actuellement '{m2_t}')."
-        ));
-    }
+    parse_montant_to_centimes(montant1, "Net à payer")?;
+    parse_montant_to_centimes(montant2, "Prime rend.")?;
 
     let nss_t = nss.trim();
     let nss_len = nss_t.chars().count();

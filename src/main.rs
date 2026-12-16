@@ -18,8 +18,10 @@ use storage::{
     HistoryEntry,
 };
 use validator::{
-    auto_fix_line, build_fixed_line, fix_raw_line_length, format_centimes, generate_anomalies_csv,
-    parse_and_validate, validate_editor_fields, Severity, ValidationResult,
+    auto_fix_line, build_fixed_line, fix_raw_line_length, format_centimes, format_centimes_dot,
+    generate_anomalies_csv, montant_centimes_digit_count, parse_and_validate,
+    parse_montant_to_centimes, sanitize_montant_input, validate_editor_fields, Severity,
+    ValidationResult, MONTANT_LEN,
 };
 
 slint::include_modules!();
@@ -275,17 +277,25 @@ fn refresh_selection(ui: &AppWindow, state: &AppState) {
             ui.set_edit_line_modified(state.modified_indices.contains(&idx));
             ui.set_edit_line_number(line.line_number as i32);
             let nom_trimmed = line.nom_raw.trim_end();
+            let m1_edit = line
+                .montant1_centimes
+                .map(format_centimes_dot)
+                .unwrap_or_else(|| line.montant1_raw.clone());
+            let m2_edit = line
+                .montant2_centimes
+                .map(format_centimes_dot)
+                .unwrap_or_else(|| line.montant2_raw.clone());
             ui.set_edit_rip(SharedString::from(line.rip.as_str()));
-            ui.set_edit_m1(SharedString::from(line.montant1_raw.as_str()));
-            ui.set_edit_m2(SharedString::from(line.montant2_raw.as_str()));
+            ui.set_edit_m1(SharedString::from(m1_edit.as_str()));
+            ui.set_edit_m2(SharedString::from(m2_edit.as_str()));
             ui.set_edit_nss(SharedString::from(line.nss.as_str()));
             ui.set_edit_nom(SharedString::from(nom_trimmed));
             ui.set_edit_statut(SharedString::from(line.statut.as_str()));
             ui.set_edit_raw(SharedString::from(line.raw.as_str()));
             ui.set_edit_raw_len(line.char_len as i32);
             ui.set_edit_rip_len(line.rip.chars().count() as i32);
-            ui.set_edit_m1_len(line.montant1_raw.chars().count() as i32);
-            ui.set_edit_m2_len(line.montant2_raw.chars().count() as i32);
+            ui.set_edit_m1_len(montant_centimes_digit_count(&m1_edit) as i32);
+            ui.set_edit_m2_len(montant_centimes_digit_count(&m2_edit) as i32);
             ui.set_edit_nss_len(line.nss.chars().count() as i32);
             ui.set_edit_statut_len(line.statut.chars().count() as i32);
             ui.set_edit_nom_len(nom_trimmed.chars().count() as i32);
@@ -508,14 +518,69 @@ fn read_export_options(ui: &AppWindow) -> ExportOptions {
 }
 
 fn register_file_callbacks(ui: &AppWindow, state: &Rc<RefCell<AppState>>) {
-    // Protection fermeture de fenêtre avec modifications non enregistrées
+    // Basculer plein écran
     {
+        let ui_weak = ui.as_weak();
+        ui.on_toggle_fullscreen(move || {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            let next = !ui.window().is_fullscreen();
+            ui.window().set_fullscreen(next);
+            ui.set_is_fullscreen(next);
+        });
+    }
+
+    // Protection fermeture de fenêtre avec modifications non enregistrées (Oui / Non / Annuler)
+    {
+        let ui_weak = ui.as_weak();
         let state = state.clone();
         ui.window().on_close_requested(move || {
-            if confirm_discard_unsaved(&state.borrow()) {
-                CloseRequestResponse::HideWindow
+            let is_dirty = state.borrow().is_dirty;
+            if !is_dirty {
+                return CloseRequestResponse::HideWindow;
+            }
+
+            let count = state.borrow().modified_indices.len();
+            let detail = if count > 0 {
+                format!(
+                    "{count} ligne(s) modifiée(s) n'ont pas encore été enregistrées.\nVoulez-vous enregistrer vos modifications avant de quitter ?"
+                )
             } else {
-                CloseRequestResponse::KeepWindowShown
+                "Des modifications non enregistrées sont en cours.\nVoulez-vous enregistrer vos modifications avant de quitter ?".to_string()
+            };
+
+            let choice = rfd::MessageDialog::new()
+                .set_title("Modifications non enregistrées")
+                .set_description(&detail)
+                .set_level(rfd::MessageLevel::Warning)
+                .set_buttons(rfd::MessageButtons::YesNoCancel)
+                .show();
+
+            match choice {
+                rfd::MessageDialogResult::Yes => {
+                    let Some(ui) = ui_weak.upgrade() else {
+                        return CloseRequestResponse::HideWindow;
+                    };
+                    let mut st = state.borrow_mut();
+                    if st.current_path.is_some() {
+                        perform_save(&ui, &mut st, None);
+                    } else if let Some(path) = rfd::FileDialog::new()
+                        .add_filter("Fichiers texte", &["txt"])
+                        .set_file_name("fichier_corrige.txt")
+                        .save_file()
+                    {
+                        perform_save(&ui, &mut st, Some(path));
+                    } else {
+                        return CloseRequestResponse::KeepWindowShown;
+                    }
+
+                    if st.is_dirty {
+                        CloseRequestResponse::KeepWindowShown
+                    } else {
+                        CloseRequestResponse::HideWindow
+                    }
+                }
+                rfd::MessageDialogResult::No => CloseRequestResponse::HideWindow,
+                _ => CloseRequestResponse::KeepWindowShown,
             }
         });
     }
@@ -866,8 +931,20 @@ fn register_edit_callbacks(ui: &AppWindow, state: &Rc<RefCell<AppState>>) {
             let len = val.chars().count() as i32;
             match field {
                 EditField::Rip => ui.set_edit_rip_len(len),
-                EditField::M1 => ui.set_edit_m1_len(len),
-                EditField::M2 => ui.set_edit_m2_len(len),
+                EditField::M1 => {
+                    let sanitized = sanitize_montant_input(val.as_str());
+                    if sanitized != val.as_str() {
+                        ui.set_edit_m1(SharedString::from(sanitized.as_str()));
+                    }
+                    ui.set_edit_m1_len(montant_centimes_digit_count(&sanitized) as i32);
+                }
+                EditField::M2 => {
+                    let sanitized = sanitize_montant_input(val.as_str());
+                    if sanitized != val.as_str() {
+                        ui.set_edit_m2(SharedString::from(sanitized.as_str()));
+                    }
+                    ui.set_edit_m2_len(montant_centimes_digit_count(&sanitized) as i32);
+                }
                 EditField::Nss => ui.set_edit_nss_len(len),
                 EditField::Statut => ui.set_edit_statut_len(len),
                 EditField::Nom => ui.set_edit_nom_len(len),
@@ -925,12 +1002,21 @@ fn register_edit_callbacks(ui: &AppWindow, state: &Rc<RefCell<AppState>>) {
             }
             ui.set_edit_form_error(SharedString::default());
 
+            let m1_raw = match parse_montant_to_centimes(m1.as_str(), "Net à payer") {
+                Ok(c) => format!("{c:0>width$}", width = MONTANT_LEN),
+                Err(_) => return,
+            };
+            let m2_raw = match parse_montant_to_centimes(m2.as_str(), "Prime rend.") {
+                Ok(c) => format!("{c:0>width$}", width = MONTANT_LEN),
+                Err(_) => return,
+            };
+
             let mut st = state.borrow_mut();
             let Some(idx) = st.selected_index else { return };
             let rebuilt = build_fixed_line(
                 rip.trim(),
-                m1.trim(),
-                m2.trim(),
+                m1_raw.as_str(),
+                m2_raw.as_str(),
                 nss.trim(),
                 nom.as_str(),
                 statut.trim(),

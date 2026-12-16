@@ -1,4 +1,5 @@
 fn main() {
+    println!("cargo:rerun-if-changed=ui");
     slint_build::compile("ui/app.slint").expect("Echec de compilation de l'interface Slint");
 
     #[cfg(target_os = "windows")]

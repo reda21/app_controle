@@ -127,12 +127,12 @@ export component ExportModal inherits Rectangle {
                     padding-top: 4px;
 
                     FilterChip {
-                        label: root.exp-include-totals ? "✓ Ligne TOTAL incluse" : "Ligne TOTAL masquée";
+                        label: root.exp-include-totals ? "Ligne TOTAL incluse" : "Ligne TOTAL masquée";
                         active: root.exp-include-totals;
                         clicked => { root.exp-include-totals = !root.exp-include-totals; }
                     }
                     FilterChip {
-                        label: root.exp-include-obs ? "✓ Anomalies dans Observation" : "Colonne Observation vide";
+                        label: root.exp-include-obs ? "Anomalies dans Observation" : "Colonne Observation vide";
                         active: root.exp-include-obs;
                         clicked => { root.exp-include-obs = !root.exp-include-obs; }
                     }

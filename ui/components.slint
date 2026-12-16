@@ -1,4 +1,77 @@
-import { Palette } from "theme.slint";
+import { Palette, SeverityLevel } from "theme.slint";
+
+export component CheckIcon inherits Path {
+    in property <color> icon-color: Palette.success-text;
+    in property <length> size: 12px;
+    width: root.size;
+    height: root.size;
+    viewbox-x: 0;
+    viewbox-y: 0;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    stroke: root.icon-color;
+    stroke-width: 3px;
+    fill: transparent;
+    commands: "M 4 12.5 L 9.5 18 L 20 6";
+}
+
+export component WarningIcon inherits Path {
+    in property <color> icon-color: Palette.warning-text;
+    in property <length> size: 12px;
+    width: root.size;
+    height: root.size;
+    viewbox-x: 0;
+    viewbox-y: 0;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    stroke: root.icon-color;
+    stroke-width: 2.5px;
+    fill: transparent;
+    commands: "M 12 3 L 22 20 L 2 20 Z M 12 10 L 12 14 M 12 17 L 12 17.5";
+}
+
+export component DotIcon inherits Rectangle {
+    in property <color> icon-color: Palette.primary-pressed;
+    width: 8px;
+    height: 8px;
+    border-radius: 4px;
+    background: root.icon-color;
+}
+
+export component SeverityIcon inherits Rectangle {
+    in property <SeverityLevel> severity;
+    width: 22px;
+    height: 22px;
+    border-radius: 11px;
+    background: root.severity == SeverityLevel.error ? Palette.danger-soft : (root.severity == SeverityLevel.warning ? Palette.warning-soft : Palette.success-soft);
+
+    if root.severity == SeverityLevel.error : Path {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 10px;
+        height: 10px;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: Palette.danger-pressed;
+        stroke-width: 3px;
+        fill: transparent;
+        commands: "M 18 6 L 6 18 M 6 6 L 18 18";
+    }
+    if root.severity == SeverityLevel.warning : WarningIcon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        size: 12px;
+        icon-color: Palette.warning-text;
+    }
+    if root.severity == SeverityLevel.ok : CheckIcon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        size: 12px;
+        icon-color: Palette.success-text;
+    }
+}
 
 export component CloseIcon inherits Path {
     in property <color> icon-color: Palette.text-secondary;
@@ -12,6 +85,123 @@ export component CloseIcon inherits Path {
     stroke-width: 2.5px;
     fill: transparent;
     commands: "M 18 6 L 6 18 M 6 6 L 18 18";
+}
+
+export component SunIcon inherits Path {
+    in property <color> icon-color: Palette.text-on-dark;
+    width: 15px;
+    height: 15px;
+    viewbox-x: 0;
+    viewbox-y: 0;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    stroke: root.icon-color;
+    stroke-width: 2px;
+    fill: transparent;
+    commands: "M 12 7 A 5 5 0 1 0 12 17 A 5 5 0 1 0 12 7 M 12 2 L 12 4 M 12 20 L 12 22 M 4.93 4.93 L 6.34 6.34 M 17.66 17.66 L 19.07 19.07 M 2 12 L 4 12 M 20 12 L 22 12 M 4.93 19.07 L 6.34 17.66 M 17.66 6.34 L 19.07 4.93";
+}
+
+export component MoonIcon inherits Path {
+    in property <color> icon-color: Palette.text-on-dark;
+    width: 14px;
+    height: 14px;
+    viewbox-x: 0;
+    viewbox-y: 0;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    stroke: root.icon-color;
+    stroke-width: 2px;
+    fill: transparent;
+    commands: "M 21 12.79 A 9 9 0 1 1 11.21 3 A 7 7 0 0 0 21 12.79 Z";
+}
+
+export component MaximizeIcon inherits Path {
+    in property <color> icon-color: Palette.text-on-dark;
+    width: 14px;
+    height: 14px;
+    viewbox-x: 0;
+    viewbox-y: 0;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    stroke: root.icon-color;
+    stroke-width: 2px;
+    fill: transparent;
+    commands: "M 8 3 L 5 3 A 2 2 0 0 0 3 5 L 3 8 M 21 8 L 21 5 A 2 2 0 0 0 19 3 L 16 3 M 16 21 L 19 21 A 2 2 0 0 0 21 19 L 21 16 M 3 16 L 3 19 A 2 2 0 0 0 5 21 L 8 21";
+}
+
+export component MinimizeIcon inherits Path {
+    in property <color> icon-color: Palette.text-on-dark;
+    width: 14px;
+    height: 14px;
+    viewbox-x: 0;
+    viewbox-y: 0;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    stroke: root.icon-color;
+    stroke-width: 2px;
+    fill: transparent;
+    commands: "M 8 3 L 8 6 A 2 2 0 0 1 6 8 L 3 8 M 21 8 L 18 8 A 2 2 0 0 1 16 6 L 16 3 M 16 21 L 16 18 A 2 2 0 0 1 18 16 L 21 16 M 3 16 L 6 16 A 2 2 0 0 1 8 18 L 8 21";
+}
+
+export component UndoIcon inherits Path {
+    in property <color> icon-color: Palette.text-on-dark;
+    width: 14px;
+    height: 14px;
+    viewbox-x: 0;
+    viewbox-y: 0;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    stroke: root.icon-color;
+    stroke-width: 2px;
+    fill: transparent;
+    commands: "M 9 14 L 4 9 L 9 4 M 20 20 L 20 13 A 4 4 0 0 0 16 9 L 4 9";
+}
+
+export component RedoIcon inherits Path {
+    in property <color> icon-color: Palette.text-on-dark;
+    width: 14px;
+    height: 14px;
+    viewbox-x: 0;
+    viewbox-y: 0;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    stroke: root.icon-color;
+    stroke-width: 2px;
+    fill: transparent;
+    commands: "M 15 14 L 20 9 L 15 4 M 4 20 L 4 13 A 4 4 0 0 1 8 9 L 20 9";
+}
+
+export component IconButton inherits Rectangle {
+    in property <bool> dark-surface: true;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    width: 34px;
+    height: 32px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: !root.enabled
+        ? (root.dark-surface ? Palette.bg-dark-hover : Palette.border)
+        : (root.dark-surface ? Palette.border-dark : Palette.border-strong);
+    background: !root.enabled
+        ? (root.dark-surface ? Palette.bg-dark-btn : Palette.bg-app)
+        : (root.dark-surface
+            ? (ta.pressed ? Palette.bg-dark-hover : (ta.has-hover ? Palette.bg-dark-hover : Palette.bg-dark-btn))
+            : (ta.pressed ? Palette.border : (ta.has-hover ? Palette.bg-subtle : Palette.bg-surface)));
+
+    HorizontalLayout {
+        alignment: center;
+        VerticalLayout {
+            alignment: center;
+            @children
+        }
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
 }
 
 export component AppButton inherits Rectangle {
@@ -105,8 +295,8 @@ export component InputField inherits Rectangle {
                 font-size: root.font-size;
                 single-line: true;
                 vertical-alignment: center;
-                selection-background-color: #bfdbfe;
-                selection-foreground-color: Palette.text-primary;
+                selection-background-color: Palette.selection-bg;
+                selection-foreground-color: Palette.selection-fg;
                 width: max(parent.width, self.preferred-width + 12px);
                 height: parent.height;
                 edited => {
@@ -157,8 +347,8 @@ export component MultilineInputField inherits Rectangle {
             font-size: root.font-size;
             single-line: false;
             wrap: char-wrap;
-            selection-background-color: #bfdbfe;
-            selection-foreground-color: Palette.text-primary;
+            selection-background-color: Palette.selection-bg;
+            selection-foreground-color: Palette.selection-fg;
             horizontal-stretch: 1;
             edited => { root.edited(self.text); }
         }
@@ -217,7 +407,7 @@ export component FilterChip inherits Rectangle {
         alignment: center;
         Text {
             text: root.label;
-            color: root.active ? Palette.text-on-dark : (root.dark-surface ? Palette.border : Palette.text-secondary);
+            color: root.active ? Palette.text-on-dark : (root.dark-surface ? Palette.text-on-dark-muted : Palette.text-secondary);
             font-size: 12px;
             font-weight: 600;
             vertical-alignment: center;

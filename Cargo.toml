@@ -19,6 +19,15 @@ winresource = "0.1"
 
 [profile.release]
 opt-level = 3
+strip = true
+
+# Livraison finale : cargo build --profile dist
+[profile.dist]
+inherits = "release"
 lto = "thin"
 codegen-units = 1
 strip = true
+
+# Dev plus rapide : moins d'infos de debug
+[profile.dev]
+debug = "line-tables-only"

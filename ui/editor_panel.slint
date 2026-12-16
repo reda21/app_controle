@@ -1,6 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
 import { EditField, IssueItem, Palette, SeverityLevel } from "theme.slint";
-import { AppButton, InputField, MultilineInputField } from "components.slint";
+import { AppButton, CheckIcon, DotIcon, InputField, MultilineInputField } from "components.slint";
 
 export component EditorPanel inherits Rectangle {
     in property <bool> has-selection: false;
@@ -79,8 +79,13 @@ export component EditorPanel inherits Rectangle {
                         HorizontalLayout {
                             padding-left: 7px;
                             padding-right: 7px;
+                            spacing: 5px;
+                            VerticalLayout {
+                                alignment: center;
+                                DotIcon { icon-color: Palette.primary-pressed; }
+                            }
                             Text {
-                                text: "● Modifiée (non enregistrée)";
+                                text: "Modifiée (non enregistrée)";
                                 font-size: 10.5px;
                                 font-weight: 700;
                                 color: Palette.primary-pressed;
@@ -118,11 +123,19 @@ export component EditorPanel inherits Rectangle {
                     padding: 8px;
                     spacing: 4px;
 
-                    if root.selected-issues.length == 0 : Text {
-                        text: "✓ Aucune anomalie détectée sur cette ligne.";
-                        color: Palette.success-text;
-                        font-size: 12px;
-                        font-weight: 600;
+                    if root.selected-issues.length == 0 : HorizontalLayout {
+                        spacing: 6px;
+                        alignment: start;
+                        VerticalLayout {
+                            alignment: center;
+                            CheckIcon { icon-color: Palette.success-text; }
+                        }
+                        Text {
+                            text: "Aucune anomalie détectée sur cette ligne.";
+                            color: Palette.success-text;
+                            font-size: 12px;
+                            font-weight: 600;
+                        }
                     }
 
                     for iss in root.selected-issues : Rectangle {
@@ -133,7 +146,7 @@ export component EditorPanel inherits Rectangle {
                             spacing: 6px;
                             Text {
                                 text: "[" + iss.field + "] " + iss.message;
-                                color: iss.severity == SeverityLevel.error ? Palette.danger-text : #92400e;
+                                color: iss.severity == SeverityLevel.error ? Palette.danger-text : Palette.warning-text;
                                 font-size: 11px;
                                 wrap: word-wrap;
                             }

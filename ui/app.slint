@@ -9,7 +9,20 @@ import {
     RowItem,
     SeverityLevel,
 } from "theme.slint";
-import { AppButton, FilterChip, InputField, KpiCard } from "components.slint";
+import {
+    AppButton,
+    FilterChip,
+    IconButton,
+    InputField,
+    KpiCard,
+    MaximizeIcon,
+    MinimizeIcon,
+    MoonIcon,
+    SeverityIcon,
+    RedoIcon,
+    SunIcon,
+    UndoIcon,
+} from "components.slint";
 import { EditorPanel } from "editor_panel.slint";
 import { HistoryTab } from "history_tab.slint";
 import { ExportModal } from "export_modal.slint";
@@ -33,6 +46,8 @@ export component AppWindow inherits Window {
     in-out property <int> modified-count: 0;
     in-out property <bool> can-undo: false;
     in-out property <bool> can-redo: false;
+    in-out property <bool> is-fullscreen: false;
+    callback toggle-fullscreen();
     in-out property <bool> auto-save-enabled: false;
     in-out property <string> status-message: "Ouvrez un fichier .txt pour lancer le contrôle instantané.";
 
@@ -229,17 +244,21 @@ export component AppWindow inherits Window {
                         alignment: end;
                         padding-top: 2px;
 
-                        AppButton {
-                            text: "↶";
+                        IconButton {
                             dark-surface: true;
                             enabled: root.can-undo;
                             clicked => { root.undo(); }
+                            UndoIcon {
+                                icon-color: root.can-undo ? Palette.text-on-dark : Palette.text-placeholder;
+                            }
                         }
-                        AppButton {
-                            text: "↷";
+                        IconButton {
                             dark-surface: true;
                             enabled: root.can-redo;
                             clicked => { root.redo(); }
+                            RedoIcon {
+                                icon-color: root.can-redo ? Palette.text-on-dark : Palette.text-placeholder;
+                            }
                         }
 
                         Rectangle { width: 1px; height: 24px; y: 4px; background: Palette.bg-dark-hover; }
@@ -282,7 +301,7 @@ export component AppWindow inherits Window {
                                 }
                                 Text {
                                     text: root.auto-save-enabled ? "Auto-save ON" : "Auto-save OFF";
-                                    color: root.auto-save-enabled ? #86efac : Palette.border-strong;
+                                    color: root.auto-save-enabled ? #86efac : Palette.text-on-dark-muted;
                                     font-size: 11px;
                                     font-weight: 700;
                                     vertical-alignment: center;
@@ -309,6 +328,21 @@ export component AppWindow inherits Window {
                             active: root.active-tab == ActiveTab.history;
                             clicked => { root.active-tab = ActiveTab.history; }
                         }
+
+                        Rectangle { width: 1px; height: 24px; y: 4px; background: Palette.bg-dark-hover; }
+
+                        IconButton {
+                            dark-surface: true;
+                            clicked => { Palette.dark-mode = !Palette.dark-mode; }
+                            if Palette.dark-mode : SunIcon { icon-color: #fbbf24; }
+                            if !Palette.dark-mode : MoonIcon { icon-color: Palette.text-on-dark; }
+                        }
+                        IconButton {
+                            dark-surface: true;
+                            clicked => { root.toggle-fullscreen(); }
+                            if root.is-fullscreen : MinimizeIcon { icon-color: Palette.text-on-dark; }
+                            if !root.is-fullscreen : MaximizeIcon { icon-color: Palette.text-on-dark; }
+                        }
                     }
                 }
             }
@@ -326,7 +360,7 @@ export component AppWindow inherits Window {
                     KpiCard { label: "AVERTISSEMENTS"; value: root.warning-count; accent: Palette.warning; horizontal-stretch: 1; }
                     KpiCard { label: "ERREURS"; value: root.error-count; accent: Palette.danger; horizontal-stretch: 1; }
                     KpiCard { label: "TOTAL NET À PAYER"; value: root.total-m1; accent: Palette.primary-pressed; horizontal-stretch: 1.5; }
-                    KpiCard { label: "TOTAL PRIME REND."; value: root.total-m2; accent: #0369a1; horizontal-stretch: 1.5; }
+                    KpiCard { label: "TOTAL PRIME REND."; value: root.total-m2; accent: Palette.info-text; horizontal-stretch: 1.5; }
                 }
 
                 // --- BARRE RECHERCHE & FILTRES ---
@@ -391,12 +425,11 @@ export component AppWindow inherits Window {
                                     spacing: 8px;
 
                                     Text { text: "Ligne"; width: 54px; font-size: 11px; font-weight: 700; color: Palette.text-muted; vertical-alignment: center; }
-                                    Text { text: "État"; width: 62px; font-size: 11px; font-weight: 700; color: Palette.text-muted; vertical-alignment: center; }
-                                    Text { text: "RIP (20)"; width: 158px; font-size: 11px; font-weight: 700; color: Palette.text-muted; vertical-alignment: center; }
-                                    Text { text: "Net à payer"; width: 96px; font-size: 11px; font-weight: 700; color: Palette.text-muted; vertical-alignment: center; horizontal-alignment: right; }
-                                    Text { text: "Prime rend."; width: 96px; font-size: 11px; font-weight: 700; color: Palette.text-muted; vertical-alignment: center; horizontal-alignment: right; }
-                                    Text { text: "NSS"; width: 104px; font-size: 11px; font-weight: 700; color: Palette.text-muted; vertical-alignment: center; }
                                     Text { text: "Nom & Prénom"; width: 175px; font-size: 11px; font-weight: 700; color: Palette.text-muted; vertical-alignment: center; }
+                                    Text { text: "RIP (20)"; width: 158px; font-size: 11px; font-weight: 700; color: Palette.text-muted; vertical-alignment: center; }
+                                    Text { text: "NSS"; width: 104px; font-size: 11px; font-weight: 700; color: Palette.text-muted; vertical-alignment: center; }
+                                    Text { text: "Prime rend."; width: 96px; font-size: 11px; font-weight: 700; color: Palette.text-muted; vertical-alignment: center; horizontal-alignment: right; }
+                                    Text { text: "Net à payer"; width: 96px; font-size: 11px; font-weight: 700; color: Palette.text-muted; vertical-alignment: center; horizontal-alignment: right; }
                                     Text { text: "Contrôle"; horizontal-stretch: 1; font-size: 11px; font-weight: 700; color: Palette.text-muted; vertical-alignment: center; }
                                 }
                             }
@@ -452,22 +485,14 @@ export component AppWindow inherits Window {
                                             vertical-alignment: center;
                                         }
 
-                                        Rectangle {
-                                            width: 62px;
-                                            height: 22px;
-                                            y: 6px;
-                                            border-radius: 4px;
-                                            background: row.severity == SeverityLevel.error ? Palette.danger-soft : (row.severity == SeverityLevel.warning ? Palette.warning-soft : Palette.success-soft);
-                                            Text {
-                                                text: row.status-label;
-                                                font-size: 10px;
-                                                font-weight: 700;
-                                                color: row.severity == SeverityLevel.error ? Palette.danger-pressed : (row.severity == SeverityLevel.warning ? Palette.warning-text : Palette.success-text);
-                                                horizontal-alignment: center;
-                                                vertical-alignment: center;
-                                            }
+                                        Text {
+                                            text: row.nom;
+                                            width: 175px;
+                                            font-size: 12px;
+                                            color: Palette.text-primary;
+                                            vertical-alignment: center;
+                                            overflow: elide;
                                         }
-
                                         Text {
                                             text: row.rip;
                                             width: 158px;
@@ -478,13 +503,12 @@ export component AppWindow inherits Window {
                                             overflow: elide;
                                         }
                                         Text {
-                                            text: row.montant1;
-                                            width: 96px;
+                                            text: row.nss;
+                                            width: 104px;
                                             font-family: Palette.font-mono;
                                             font-size: 12px;
                                             color: Palette.text-primary;
                                             vertical-alignment: center;
-                                            horizontal-alignment: right;
                                             overflow: elide;
                                         }
                                         Text {
@@ -498,29 +522,31 @@ export component AppWindow inherits Window {
                                             overflow: elide;
                                         }
                                         Text {
-                                            text: row.nss;
-                                            width: 104px;
+                                            text: row.montant1;
+                                            width: 96px;
                                             font-family: Palette.font-mono;
                                             font-size: 12px;
                                             color: Palette.text-primary;
                                             vertical-alignment: center;
+                                            horizontal-alignment: right;
                                             overflow: elide;
                                         }
-                                        Text {
-                                            text: row.nom;
-                                            width: 175px;
-                                            font-size: 12px;
-                                            color: Palette.text-primary;
-                                            vertical-alignment: center;
-                                            overflow: elide;
-                                        }
-                                        Text {
-                                            text: row.issue-summary;
+                                        HorizontalLayout {
                                             horizontal-stretch: 1;
-                                            font-size: 11px;
-                                            color: row.severity == SeverityLevel.error ? Palette.danger-pressed : (row.severity == SeverityLevel.warning ? Palette.warning-text : Palette.success-text);
-                                            vertical-alignment: center;
-                                            overflow: elide;
+                                            spacing: 6px;
+
+                                            SeverityIcon {
+                                                y: 6px;
+                                                severity: row.severity;
+                                            }
+                                            Text {
+                                                text: row.issue-summary;
+                                                horizontal-stretch: 1;
+                                                font-size: 11px;
+                                                color: row.severity == SeverityLevel.error ? Palette.danger-pressed : (row.severity == SeverityLevel.warning ? Palette.warning-text : Palette.success-text);
+                                                vertical-alignment: center;
+                                                overflow: elide;
+                                            }
                                         }
                                     }
 

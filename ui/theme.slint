@@ -59,45 +59,52 @@ export struct HistoryRow {
 }
 
 export global Palette {
-    out property <color> bg-app: #f1f5f9;
-    out property <color> bg-surface: #ffffff;
-    out property <color> bg-subtle: #f8fafc;
-    out property <color> bg-navbar: #0f172a;
+    in-out property <bool> dark-mode: false;
+
+    out property <color> bg-app: root.dark-mode ? #0b1120 : #f1f5f9;
+    out property <color> bg-surface: root.dark-mode ? #111827 : #ffffff;
+    out property <color> bg-subtle: root.dark-mode ? #1e293b : #f8fafc;
+    out property <color> bg-navbar: root.dark-mode ? #020617 : #0f172a;
     out property <color> bg-dark-btn: #1e293b;
     out property <color> bg-dark-hover: #334155;
-    out property <color> bg-statusbar: #e2e8f0;
+    out property <color> bg-statusbar: root.dark-mode ? #0f172a : #e2e8f0;
 
-    out property <color> border: #e2e8f0;
-    out property <color> border-strong: #cbd5e1;
+    out property <color> border: root.dark-mode ? #334155 : #e2e8f0;
+    out property <color> border-strong: root.dark-mode ? #475569 : #cbd5e1;
     out property <color> border-dark: #475569;
 
-    out property <color> text-primary: #0f172a;
-    out property <color> text-secondary: #334155;
-    out property <color> text-muted: #475569;
-    out property <color> text-subtle: #64748b;
+    out property <color> text-primary: root.dark-mode ? #f1f5f9 : #0f172a;
+    out property <color> text-secondary: root.dark-mode ? #cbd5e1 : #334155;
+    out property <color> text-muted: root.dark-mode ? #94a3b8 : #475569;
+    out property <color> text-subtle: root.dark-mode ? #94a3b8 : #64748b;
     out property <color> text-placeholder: #94a3b8;
     out property <color> text-on-dark: #ffffff;
+    out property <color> text-on-dark-muted: #cbd5e1;
+
+    out property <color> selection-bg: root.dark-mode ? #2563eb : #bfdbfe;
+    out property <color> selection-fg: root.dark-mode ? #ffffff : #0f172a;
+    out property <color> info-text: root.dark-mode ? #38bdf8 : #0369a1;
 
     out property <color> primary: #2563eb;
     out property <color> primary-hover: #3b82f6;
-    out property <color> primary-pressed: #1d4ed8;
-    out property <color> primary-soft: #dbeafe;
+    out property <color> primary-pressed: root.dark-mode ? #60a5fa : #1d4ed8;
+    out property <color> primary-soft: root.dark-mode ? #1e3a5f : #dbeafe;
 
     out property <color> danger: #dc2626;
     out property <color> danger-hover: #ef4444;
-    out property <color> danger-pressed: #b91c1c;
-    out property <color> danger-soft: #fee2e2;
-    out property <color> danger-bg: #fef2f2;
-    out property <color> danger-text: #991b1b;
+    out property <color> danger-pressed: root.dark-mode ? #f87171 : #b91c1c;
+    out property <color> danger-soft: root.dark-mode ? #450a0a : #fee2e2;
+    out property <color> danger-bg: root.dark-mode ? #2a1215 : #fef2f2;
+    out property <color> danger-text: root.dark-mode ? #fca5a5 : #991b1b;
 
     out property <color> warning: #d97706;
-    out property <color> warning-soft: #fef3c7;
-    out property <color> warning-bg: #fffbeb;
-    out property <color> warning-text: #b45309;
+    out property <color> warning-soft: root.dark-mode ? #451a03 : #fef3c7;
+    out property <color> warning-bg: root.dark-mode ? #291c0a : #fffbeb;
+    out property <color> warning-text: root.dark-mode ? #fcd34d : #b45309;
 
     out property <color> success: #16a34a;
-    out property <color> success-soft: #dcfce7;
-    out property <color> success-text: #15803d;
+    out property <color> success-soft: root.dark-mode ? #052e16 : #dcfce7;
+    out property <color> success-text: root.dark-mode ? #4ade80 : #15803d;
 
     out property <string> font-mono: "Consolas";
 }
