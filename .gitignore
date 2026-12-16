@@ -1,0 +1,29 @@
+# Artefacts de compilation Rust
+/target/
+**/*.rs.bk
+*.pdb
+*.exe
+*.dll
+*.lib
+
+# Données personnelles / fichiers de paie et exports (à ne jamais publier sur GitHub)
+*.txt
+*.pdf
+*.xlsx
+*.xls
+*.csv
+*.bak
+exemple_controle.txt
+
+# Données locales de l'application (historique et sauvegardes)
+.app_controle_data/
+history.json
+
+# Fichiers IDE et système
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+Desktop.ini

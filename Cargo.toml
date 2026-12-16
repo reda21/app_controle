@@ -1,0 +1,23 @@
+[package]
+name = "app_controle"
+version = "1.0.0"
+edition = "2021"
+description = "Outil moderne de contrôle et correction rapide de fichiers texte de virement (format 87 caractères)"
+
+[dependencies]
+slint = "1.9"
+rfd = "0.15"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+chrono = { version = "0.4", features = ["serde"] }
+directories = "5.0"
+rust_xlsxwriter = "0.80"
+
+[build-dependencies]
+slint-build = "1.9"
+winresource = "0.1"
+
+[profile.release]
+opt-level = 3
+lto = false
+strip = false
