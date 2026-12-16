@@ -8,6 +8,8 @@ import {
     Palette,
     RowItem,
     SeverityLevel,
+    SortColumn,
+    StatusFilter,
 } from "theme.slint";
 import {
     AppButton,
@@ -21,13 +23,14 @@ import {
     SeverityIcon,
     RedoIcon,
     SunIcon,
+    TableHeaderCell,
     UndoIcon,
 } from "components.slint";
 import { EditorPanel } from "editor_panel.slint";
 import { HistoryTab } from "history_tab.slint";
 import { ExportModal } from "export_modal.slint";
 
-export { ActiveTab, EditField, FilterMode, HistoryRow, IssueItem, Palette, RowItem, SeverityLevel }
+export { ActiveTab, EditField, FilterMode, HistoryRow, IssueItem, Palette, RowItem, SeverityLevel, SortColumn, StatusFilter }
 
 export component AppWindow inherits Window {
     title: "App Contrôle — Vérification & Édition Rapide (.txt)";
@@ -77,9 +80,12 @@ export component AppWindow inherits Window {
     in-out property <string> total-m1: "0,00 DA";
     in-out property <string> total-m2: "0,00 DA";
 
-    // Recherche & filtres
+    // Recherche, filtres & tri
     in-out property <string> search-query: "";
     in-out property <FilterMode> filter-mode: FilterMode.all;
+    in-out property <StatusFilter> status-filter: StatusFilter.all;
+    in-out property <SortColumn> sort-column: SortColumn.line;
+    in-out property <bool> sort-ascending: true;
 
     // Données de la table
     in-out property <[RowItem]> rows: [];
@@ -131,6 +137,8 @@ export component AppWindow inherits Window {
     callback redo();
     callback search-changed(string);
     callback filter-changed(FilterMode);
+    callback status-filter-changed(StatusFilter);
+    callback sort-by(SortColumn);
     callback select-line(int);
     callback select-adjacent-line(int);
     callback apply-fields-edit();
@@ -410,6 +418,20 @@ export component AppWindow inherits Window {
                         FilterChip { label: "Avert."; active: root.filter-mode == FilterMode.warnings; clicked => { root.filter-changed(FilterMode.warnings); } }
                         FilterChip { label: "Valides"; active: root.filter-mode == FilterMode.valid; clicked => { root.filter-changed(FilterMode.valid); } }
 
+                        Rectangle { width: 1px; height: 22px; y: 5px; background: Palette.border-strong; }
+
+                        Text {
+                            text: "Statut :";
+                            font-size: 11px;
+                            font-weight: 700;
+                            color: Palette.text-muted;
+                            vertical-alignment: center;
+                        }
+                        FilterChip { label: "Tous"; active: root.status-filter == StatusFilter.all; clicked => { root.status-filter-changed(StatusFilter.all); } }
+                        FilterChip { label: "P"; active: root.status-filter == StatusFilter.p; clicked => { root.status-filter-changed(StatusFilter.p); } }
+                        FilterChip { label: "D"; active: root.status-filter == StatusFilter.d; clicked => { root.status-filter-changed(StatusFilter.d); } }
+                        FilterChip { label: "I"; active: root.status-filter == StatusFilter.i; clicked => { root.status-filter-changed(StatusFilter.i); } }
+
                         AppButton {
                             text: "+ Ligne";
                             enabled: root.has-file;
@@ -446,13 +468,64 @@ export component AppWindow inherits Window {
                                     padding-right: 10px;
                                     spacing: 8px;
 
-                                    Text { text: "Ligne"; width: 54px; font-size: 11px; font-weight: 700; color: Palette.text-muted; vertical-alignment: center; }
-                                    Text { text: "Nom & Prénom"; width: 175px; font-size: 11px; font-weight: 700; color: Palette.text-muted; vertical-alignment: center; }
-                                    Text { text: "RIP (20)"; width: 158px; font-size: 11px; font-weight: 700; color: Palette.text-muted; vertical-alignment: center; }
-                                    Text { text: "NSS"; width: 104px; font-size: 11px; font-weight: 700; color: Palette.text-muted; vertical-alignment: center; }
-                                    Text { text: "Prime rend."; width: 96px; font-size: 11px; font-weight: 700; color: Palette.text-muted; vertical-alignment: center; horizontal-alignment: right; }
-                                    Text { text: "Net à payer"; width: 96px; font-size: 11px; font-weight: 700; color: Palette.text-muted; vertical-alignment: center; horizontal-alignment: right; }
-                                    Text { text: "Contrôle"; horizontal-stretch: 1; font-size: 11px; font-weight: 700; color: Palette.text-muted; vertical-alignment: center; }
+                                    TableHeaderCell {
+                                        label: "Ligne";
+                                        width: 54px;
+                                        active: root.sort-column == SortColumn.line;
+                                        ascending: root.sort-ascending;
+                                        clicked => { root.sort-by(SortColumn.line); }
+                                    }
+                                    TableHeaderCell {
+                                        label: "Nom & Prénom";
+                                        width: 175px;
+                                        active: root.sort-column == SortColumn.nom;
+                                        ascending: root.sort-ascending;
+                                        clicked => { root.sort-by(SortColumn.nom); }
+                                    }
+                                    TableHeaderCell {
+                                        label: "RIP (20)";
+                                        width: 158px;
+                                        active: root.sort-column == SortColumn.rip;
+                                        ascending: root.sort-ascending;
+                                        clicked => { root.sort-by(SortColumn.rip); }
+                                    }
+                                    TableHeaderCell {
+                                        label: "NSS";
+                                        width: 100px;
+                                        active: root.sort-column == SortColumn.nss;
+                                        ascending: root.sort-ascending;
+                                        clicked => { root.sort-by(SortColumn.nss); }
+                                    }
+                                    TableHeaderCell {
+                                        label: "Statut";
+                                        width: 54px;
+                                        active: root.sort-column == SortColumn.statut;
+                                        ascending: root.sort-ascending;
+                                        clicked => { root.sort-by(SortColumn.statut); }
+                                    }
+                                    TableHeaderCell {
+                                        label: "Prime rend.";
+                                        width: 96px;
+                                        align-right: true;
+                                        active: root.sort-column == SortColumn.montant2;
+                                        ascending: root.sort-ascending;
+                                        clicked => { root.sort-by(SortColumn.montant2); }
+                                    }
+                                    TableHeaderCell {
+                                        label: "Net à payer";
+                                        width: 96px;
+                                        align-right: true;
+                                        active: root.sort-column == SortColumn.montant1;
+                                        ascending: root.sort-ascending;
+                                        clicked => { root.sort-by(SortColumn.montant1); }
+                                    }
+                                    TableHeaderCell {
+                                        label: "Contrôle";
+                                        horizontal-stretch: 1;
+                                        active: root.sort-column == SortColumn.controle;
+                                        ascending: root.sort-ascending;
+                                        clicked => { root.sort-by(SortColumn.controle); }
+                                    }
                                 }
                             }
 
@@ -526,12 +599,36 @@ export component AppWindow inherits Window {
                                         }
                                         Text {
                                             text: row.nss;
-                                            width: 104px;
+                                            width: 100px;
                                             font-family: Palette.font-mono;
                                             font-size: 12px;
                                             color: Palette.text-primary;
                                             vertical-alignment: center;
                                             overflow: elide;
+                                        }
+                                        Rectangle {
+                                            width: 54px;
+                                            height: 22px;
+                                            y: 6px;
+                                            border-radius: 5px;
+                                            background: row.statut == "P"
+                                                ? Palette.primary-soft
+                                                : (row.statut == "D"
+                                                    ? Palette.warning-soft
+                                                    : (row.statut == "I" ? Palette.success-soft : Palette.danger-soft));
+                                            Text {
+                                                text: row.statut;
+                                                font-family: Palette.font-mono;
+                                                font-size: 11px;
+                                                font-weight: 700;
+                                                color: row.statut == "P"
+                                                    ? Palette.primary-pressed
+                                                    : (row.statut == "D"
+                                                        ? Palette.warning-text
+                                                        : (row.statut == "I" ? Palette.success-text : Palette.danger-text));
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
                                         }
                                         Text {
                                             text: row.montant2;

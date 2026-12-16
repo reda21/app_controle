@@ -26,6 +26,24 @@ export enum ActiveTab {
     history,
 }
 
+export enum SortColumn {
+    line,
+    nom,
+    rip,
+    nss,
+    statut,
+    montant2,
+    montant1,
+    controle,
+}
+
+export enum StatusFilter {
+    all,
+    p,
+    d,
+    i,
+}
+
 export struct RowItem {
     line-index: int,
     line-number: int,
@@ -36,6 +54,7 @@ export struct RowItem {
     montant1: string,
     montant2: string,
     nss: string,
+    statut: string,
     nom: string,
     issue-summary: string,
     char-len: int,

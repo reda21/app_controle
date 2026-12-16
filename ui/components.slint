@@ -422,3 +422,58 @@ export component FilterChip inherits Rectangle {
         clicked => { root.clicked(); }
     }
 }
+
+export component SortArrowIcon inherits Path {
+    in property <bool> ascending: true;
+    in property <color> icon-color: Palette.primary-pressed;
+    width: 9px;
+    height: 9px;
+    viewbox-x: 0;
+    viewbox-y: 0;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    stroke: root.icon-color;
+    stroke-width: 3px;
+    fill: transparent;
+    commands: root.ascending ? "M 5 15 L 12 8 L 19 15" : "M 5 9 L 12 16 L 19 9";
+}
+
+export component TableHeaderCell inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> ascending: true;
+    in property <bool> align-right: false;
+    callback clicked();
+
+    background: ta.has-hover ? Palette.border : transparent;
+    border-radius: 4px;
+
+    HorizontalLayout {
+        padding-left: 2px;
+        padding-right: 2px;
+        spacing: 4px;
+        alignment: root.align-right ? end : start;
+
+        Text {
+            text: root.label;
+            font-size: 11px;
+            font-weight: 700;
+            color: root.active ? Palette.primary-pressed : Palette.text-muted;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        if root.active : VerticalLayout {
+            alignment: center;
+            SortArrowIcon {
+                ascending: root.ascending;
+                icon-color: Palette.primary-pressed;
+            }
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}

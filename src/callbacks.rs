@@ -309,6 +309,36 @@ pub(crate) fn register_navigation_callbacks(ui: &AppWindow, state: &Rc<RefCell<A
         });
     }
 
+    // Filtre par statut (P / D / I)
+    {
+        let ui_weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_status_filter_changed(move |sf| {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            ui.set_status_filter(sf);
+            let mut st = state.borrow_mut();
+            st.status_filter = sf;
+            refresh_ui(&ui, &st);
+        });
+    }
+
+    // Tri par colonne (ORDER BY)
+    {
+        let ui_weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_sort_by(move |col| {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            let mut st = state.borrow_mut();
+            if st.sort_column == col {
+                st.sort_ascending = !st.sort_ascending;
+            } else {
+                st.sort_column = col;
+                st.sort_ascending = true;
+            }
+            refresh_ui(&ui, &st);
+        });
+    }
+
     // Sélection d'une ligne
     {
         let ui_weak = ui.as_weak();

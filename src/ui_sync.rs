@@ -21,8 +21,8 @@ use storage::{
 use validator::{
     auto_fix_line, build_fixed_line, fix_raw_line_length, format_centimes, format_centimes_dot,
     generate_anomalies_csv, montant_centimes_digit_count, parse_and_validate,
-    parse_montant_to_centimes, sanitize_montant_input, validate_editor_fields, Severity,
-    ValidationResult, MONTANT_LEN,
+    parse_montant_to_centimes, sanitize_montant_input, validate_editor_fields, ParsedLine,
+    Severity, ValidationResult, MONTANT_LEN,
 };
 /// Modèle paresseux pour le `ListView` Slint : ne stocke que les indices filtrés
 /// et ne construit les `RowItem` qu'à la demande pour les lignes visibles à l'écran.
@@ -130,6 +130,7 @@ impl Model for LazyRowsModel {
             montant1: SharedString::from(m1_disp),
             montant2: SharedString::from(m2_disp),
             nss: SharedString::from(line.nss.as_str()),
+            statut: SharedString::from(line.statut.as_str()),
             nom: SharedString::from(line.nom_raw.trim_end()),
             issue_summary: SharedString::from(issue_summary),
             char_len: line.char_len as i32,
@@ -192,6 +193,62 @@ pub(crate) fn confirm_discard_unsaved(state: &AppState) -> bool {
         == rfd::MessageDialogResult::Yes
 }
 
+pub(crate) fn sort_visible_indices(
+    indices: &mut [usize],
+    lines: &[ParsedLine],
+    column: SortColumn,
+    ascending: bool,
+) {
+    let severity_rank = |s: Severity| -> u8 {
+        match s {
+            Severity::Error => 0,
+            Severity::Warning => 1,
+            Severity::Ok => 2,
+        }
+    };
+
+    indices.sort_by(|&a_idx, &b_idx| {
+        let a = &lines[a_idx];
+        let b = &lines[b_idx];
+        let ord = match column {
+            SortColumn::Line => a.line_number.cmp(&b.line_number),
+            SortColumn::Nom => a
+                .nom_raw
+                .trim()
+                .to_ascii_lowercase()
+                .cmp(&b.nom_raw.trim().to_ascii_lowercase()),
+            SortColumn::Rip => a.rip.cmp(&b.rip),
+            SortColumn::Nss => a.nss.cmp(&b.nss),
+            SortColumn::Statut => a
+                .statut
+                .to_ascii_uppercase()
+                .cmp(&b.statut.to_ascii_uppercase()),
+            SortColumn::Montant2 => a
+                .montant2_centimes
+                .cmp(&b.montant2_centimes)
+                .then_with(|| a.montant2_raw.cmp(&b.montant2_raw)),
+            SortColumn::Montant1 => a
+                .montant1_centimes
+                .cmp(&b.montant1_centimes)
+                .then_with(|| a.montant1_raw.cmp(&b.montant1_raw)),
+            SortColumn::Controle => severity_rank(a.severity)
+                .cmp(&severity_rank(b.severity))
+                .then_with(|| b.issues.len().cmp(&a.issues.len())),
+        };
+        let ord = if ascending { ord } else { ord.reverse() };
+        ord.then_with(|| a.line_number.cmp(&b.line_number))
+    });
+}
+
+pub(crate) fn matches_status_filter(statut: &str, filter: StatusFilter) -> bool {
+    match filter {
+        StatusFilter::All => true,
+        StatusFilter::P => statut.eq_ignore_ascii_case("P"),
+        StatusFilter::D => statut.eq_ignore_ascii_case("D"),
+        StatusFilter::I => statut.eq_ignore_ascii_case("I"),
+    }
+}
+
 pub(crate) fn refresh_ui(ui: &AppWindow, state: &AppState) {
     let sum = &state.validation.summary;
     ui.set_has_file(state.current_path.is_some() || !state.raw_lines.is_empty());
@@ -223,7 +280,7 @@ pub(crate) fn refresh_ui(ui: &AppWindow, state: &AppState) {
             FilterMode::Warnings => line.severity == Severity::Warning,
             FilterMode::Valid => line.severity == Severity::Ok,
         };
-        if !pass_filter {
+        if !pass_filter || !matches_status_filter(&line.statut, state.status_filter) {
             continue;
         }
 
@@ -233,6 +290,17 @@ pub(crate) fn refresh_ui(ui: &AppWindow, state: &AppState) {
 
         visible_indices.push(idx);
     }
+
+    sort_visible_indices(
+        &mut visible_indices,
+        &state.validation.lines,
+        state.sort_column,
+        state.sort_ascending,
+    );
+
+    ui.set_status_filter(state.status_filter);
+    ui.set_sort_column(state.sort_column);
+    ui.set_sort_ascending(state.sort_ascending);
 
     state.rows_model.update(
         state.validation.clone(),
@@ -292,4 +360,48 @@ pub(crate) fn refresh_selection(ui: &AppWindow, state: &AppState) {
     ui.set_has_selection(false);
     ui.set_edit_line_modified(false);
     ui.set_selected_issues(ModelRc::new(VecModel::from(Vec::<IssueItem>::new())));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_sort_visible_indices_by_nom_montant_and_controle() {
+        let lines = vec![
+            "*0079999900197179234400000087544480000003768645951728004839ZEGAGH NADIR               P"
+                .to_string(),
+            "*0079999900185806983500000099946670000005262894943364000844BELLABES Yasmina           D"
+                .to_string(),
+            "*0079999900175699309900000045160270000001000000780975008231CHEKHAB FADHILA            I"
+                .to_string(),
+        ];
+        let res = parse_and_validate(&lines);
+
+        // Tri par nom croissant
+        let mut idx = vec![0, 1, 2];
+        sort_visible_indices(&mut idx, &res.lines, SortColumn::Nom, true);
+        assert_eq!(idx, vec![1, 2, 0]);
+
+        // Tri par statut croissant (D -> I -> P)
+        sort_visible_indices(&mut idx, &res.lines, SortColumn::Statut, true);
+        assert_eq!(idx, vec![1, 2, 0]);
+
+        // Filtre par statut
+        assert!(matches_status_filter(&res.lines[0].statut, StatusFilter::P));
+        assert!(!matches_status_filter(
+            &res.lines[0].statut,
+            StatusFilter::D
+        ));
+        assert!(matches_status_filter(&res.lines[1].statut, StatusFilter::D));
+        assert!(matches_status_filter(&res.lines[2].statut, StatusFilter::I));
+
+        // Tri par Net à payer décroissant
+        sort_visible_indices(&mut idx, &res.lines, SortColumn::Montant1, false);
+        assert_eq!(idx, vec![1, 0, 2]);
+
+        // Tri par Contrôle (Erreurs -> Avertissements -> Valides)
+        sort_visible_indices(&mut idx, &res.lines, SortColumn::Controle, true);
+        assert_eq!(idx, vec![2, 1, 0]);
+    }
 }
