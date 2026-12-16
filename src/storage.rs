@@ -1,9 +1,12 @@
 use chrono::Local;
 use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
-use std::fs;
+use std::fs::{self, File};
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::error::{AppError, AppResult};
 use crate::validator::{format_centimes, ValidationSummary};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -18,38 +21,93 @@ pub struct HistoryEntry {
     pub total_m2: String,
 }
 
-pub fn app_data_dir() -> PathBuf {
-    if let Some(proj) = ProjectDirs::from("dz", "AppControle", "AppControle") {
-        let dir = proj.data_local_dir().to_path_buf();
-        let _ = fs::create_dir_all(&dir);
-        dir
-    } else {
-        let dir = PathBuf::from(".app_controle_data");
-        let _ = fs::create_dir_all(&dir);
-        dir
+/// Table officielle Windows-1252 pour la plage 0x80..=0x9F.
+/// Les 5 positions non définies (0x81, 0x8D, 0x8F, 0x90, 0x9D) sont mappées sur U+FFFD.
+const WINDOWS_1252_C1: [char; 32] = [
+    '\u{20AC}', '\u{FFFD}', '\u{201A}', '\u{0192}', '\u{201E}', '\u{2026}', '\u{2020}', '\u{2021}',
+    '\u{02C6}', '\u{2030}', '\u{0160}', '\u{2039}', '\u{0152}', '\u{FFFD}', '\u{017D}', '\u{FFFD}',
+    '\u{FFFD}', '\u{2018}', '\u{2019}', '\u{201C}', '\u{201D}', '\u{2022}', '\u{2013}', '\u{2014}',
+    '\u{02DC}', '\u{2122}', '\u{0161}', '\u{203A}', '\u{0153}', '\u{FFFD}', '\u{017E}', '\u{0178}',
+];
+
+fn decode_windows_1252(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len());
+    for &b in bytes {
+        let ch = match b {
+            0x80..=0x9F => WINDOWS_1252_C1[(b - 0x80) as usize],
+            _ => b as char,
+        };
+        out.push(ch);
     }
+    out
 }
 
-fn history_file_path() -> PathBuf {
-    app_data_dir().join("history.json")
+/// Écrit les octets dans un fichier temporaire dans le même dossier, puis remplace la cible
+/// atomiquement afin d'éviter toute corruption en cas d'interruption pendant l'écriture.
+fn atomic_write(path: &Path, data: &[u8], context: &'static str) -> AppResult<()> {
+    let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
+    fs::create_dir_all(parent).map_err(|e| AppError::io("Impossible de créer le dossier cible", e))?;
+
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("fichier");
+    let pid = std::process::id();
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let tmp_path = parent.join(format!(".{file_name}.{pid}.{nanos}.tmp"));
+
+    let write_res = (|| -> std::io::Result<()> {
+        let mut file = File::create(&tmp_path)?;
+        file.write_all(data)?;
+        file.sync_all()?;
+        Ok(())
+    })();
+
+    if let Err(err) = write_res {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(AppError::io(context, err));
+    }
+
+    if let Err(err) = fs::rename(&tmp_path, path) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(AppError::io(context, err));
+    }
+
+    Ok(())
 }
 
-pub fn backups_dir() -> PathBuf {
-    let dir = app_data_dir().join("backups");
-    let _ = fs::create_dir_all(&dir);
-    dir
+pub fn app_data_dir() -> AppResult<PathBuf> {
+    let dir = if let Some(proj) = ProjectDirs::from("dz", "AppControle", "AppControle") {
+        proj.data_local_dir().to_path_buf()
+    } else {
+        PathBuf::from(".app_controle_data")
+    };
+    fs::create_dir_all(&dir)
+        .map_err(|e| AppError::io("Impossible de créer le dossier de données", e))?;
+    Ok(dir)
 }
 
-/// Lit un fichier texte en UTF-8 avec repli propre sur Latin-1 / Windows-1252
+fn history_file_path() -> AppResult<PathBuf> {
+    Ok(app_data_dir()?.join("history.json"))
+}
+
+pub fn backups_dir() -> AppResult<PathBuf> {
+    let dir = app_data_dir()?.join("backups");
+    fs::create_dir_all(&dir)
+        .map_err(|e| AppError::io("Impossible de créer le dossier de sauvegardes", e))?;
+    Ok(dir)
+}
+
+/// Lit un fichier texte en UTF-8 avec repli propre sur Windows-1252
 /// pour ne jamais échouer sur les fichiers générés par d'anciens logiciels.
-pub fn read_text_lines(path: &Path) -> Result<Vec<String>, String> {
-    let bytes = fs::read(path).map_err(|e| format!("Impossible de lire le fichier : {e}"))?;
+pub fn read_text_lines(path: &Path) -> AppResult<Vec<String>> {
+    let bytes = fs::read(path).map_err(|e| AppError::io("Impossible de lire le fichier", e))?;
     let content = match String::from_utf8(bytes) {
         Ok(s) => s,
-        Err(err) => {
-            let raw = err.into_bytes();
-            raw.into_iter().map(|b| b as char).collect()
-        }
+        Err(err) => decode_windows_1252(&err.into_bytes()),
     };
 
     let content = content.strip_prefix('\u{feff}').unwrap_or(&content);
@@ -66,44 +124,46 @@ pub fn read_text_lines(path: &Path) -> Result<Vec<String>, String> {
     Ok(lines)
 }
 
-/// Écrit les lignes au format Windows (CRLF), conforme aux fichiers texte de virement.
-pub fn write_text_lines(path: &Path, lines: &[String]) -> Result<(), String> {
+/// Écrit les lignes au format Windows (CRLF) de manière atomique,
+/// conforme aux fichiers texte de virement.
+pub fn write_text_lines(path: &Path, lines: &[String]) -> AppResult<()> {
     let mut out = lines.join("\r\n");
     if !lines.is_empty() {
         out.push_str("\r\n");
     }
-    fs::write(path, out.as_bytes()).map_err(|e| format!("Impossible d'enregistrer le fichier : {e}"))
+    atomic_write(path, out.as_bytes(), "Impossible d'enregistrer le fichier")
 }
 
 /// Crée une copie de sécurité horodatée avant la première modification d'un fichier.
-pub fn create_backup(original_path: &Path) -> Result<PathBuf, String> {
+pub fn create_backup(original_path: &Path) -> AppResult<PathBuf> {
     let file_name = original_path
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or("fichier.txt");
     let stamp = Local::now().format("%Y%m%d_%H%M%S");
-    let backup_path = backups_dir().join(format!("{file_name}.{stamp}.bak"));
+    let backup_path = backups_dir()?.join(format!("{file_name}.{stamp}.bak"));
     fs::copy(original_path, &backup_path)
-        .map_err(|e| format!("Échec création sauvegarde : {e}"))?;
+        .map_err(|e| AppError::io("Échec création sauvegarde", e))?;
     Ok(backup_path)
 }
 
 pub fn load_history() -> Vec<HistoryEntry> {
-    let path = history_file_path();
+    let Ok(path) = history_file_path() else {
+        return Vec::new();
+    };
     let Ok(data) = fs::read_to_string(path) else {
         return Vec::new();
     };
     serde_json::from_str(&data).unwrap_or_default()
 }
 
-pub fn save_history(entries: &[HistoryEntry]) {
-    let path = history_file_path();
-    if let Ok(json) = serde_json::to_string_pretty(entries) {
-        let _ = fs::write(path, json);
-    }
+pub fn save_history(entries: &[HistoryEntry]) -> AppResult<()> {
+    let path = history_file_path()?;
+    let json = serde_json::to_string_pretty(entries)?;
+    atomic_write(&path, json.as_bytes(), "Impossible d'enregistrer l'historique")
 }
 
-pub fn record_history(path: &Path, summary: &ValidationSummary) -> Vec<HistoryEntry> {
+pub fn record_history(path: &Path, summary: &ValidationSummary) -> AppResult<Vec<HistoryEntry>> {
     let mut entries = load_history();
     let path_str = path.to_string_lossy().to_string();
     let file_name = path
@@ -130,11 +190,54 @@ pub fn record_history(path: &Path, summary: &ValidationSummary) -> Vec<HistoryEn
     );
 
     entries.truncate(100);
-    save_history(&entries);
-    entries
+    save_history(&entries)?;
+    Ok(entries)
 }
 
-pub fn clear_history() -> Vec<HistoryEntry> {
-    save_history(&[]);
-    Vec::new()
+pub fn clear_history() -> AppResult<Vec<HistoryEntry>> {
+    save_history(&[])?;
+    Ok(Vec::new())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_decode_windows_1252_special_chars() {
+        // 0x80 = €, 0x92 = ’, 0x9C = œ, 0xE9 = é
+        let bytes = [b'1', b'0', 0x80, b' ', b'l', 0x92, 0x9C, b'u', b'v', b'r', b'e', 0xE9];
+        assert_eq!(decode_windows_1252(&bytes), "10€ l’œuvreé");
+    }
+
+    #[test]
+    fn test_atomic_write_and_read_roundtrip() {
+        let tmp = std::env::temp_dir().join(format!(
+            "app_controle_storage_test_{}.txt",
+            std::process::id()
+        ));
+        let lines = vec!["ligne 1".to_string(), "ligne 2".to_string()];
+        write_text_lines(&tmp, &lines).expect("write_text_lines should succeed");
+        let raw = fs::read_to_string(&tmp).expect("read should succeed");
+        assert_eq!(raw, "ligne 1\r\nligne 2\r\n");
+
+        let read_back = read_text_lines(&tmp).expect("read_text_lines should succeed");
+        assert_eq!(read_back, lines);
+        let _ = fs::remove_file(tmp);
+    }
+
+    #[test]
+    fn test_read_utf8_bom_and_cp1252_fallback() {
+        let tmp = std::env::temp_dir().join(format!(
+            "app_controle_bom_test_{}.txt",
+            std::process::id()
+        ));
+        fs::write(&tmp, "\u{feff}A\r\nB\r\n").unwrap();
+        assert_eq!(read_text_lines(&tmp).unwrap(), vec!["A", "B"]);
+
+        // Fichier Windows-1252 non-UTF-8
+        fs::write(&tmp, [b'A', 0x92, b'B', b'\r', b'\n']).unwrap();
+        assert_eq!(read_text_lines(&tmp).unwrap(), vec!["A’B"]);
+        let _ = fs::remove_file(tmp);
+    }
 }

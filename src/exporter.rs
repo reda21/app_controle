@@ -1,8 +1,11 @@
 use rust_xlsxwriter::{Format, FormatAlign, FormatBorder, Workbook};
 use std::fs;
+#[cfg(target_os = "windows")]
+use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use crate::error::{AppError, AppResult};
 use crate::validator::{format_centimes, ParsedLine, ValidationResult};
 
 #[derive(Debug, Clone)]
@@ -33,6 +36,7 @@ fn html_escape(s: &str) -> String {
         .replace('<', "&lt;")
         .replace('>', "&gt;")
         .replace('"', "&quot;")
+        .replace('\'', "&#39;")
 }
 
 fn observation_for_line(line: &ParsedLine, include_observations: bool) -> String {
@@ -56,11 +60,7 @@ fn display_or_dots(value: &str, dots: &str) -> String {
 }
 
 /// Génère un document HTML A4 Paysage fidèle au modèle officiel (Français + Arabe RTL + pagination Page X / Y).
-pub fn build_printable_html(
-    result: &ValidationResult,
-    opts: &ExportOptions,
-    auto_print: bool,
-) -> String {
+pub fn build_printable_html(result: &ValidationResult, opts: &ExportOptions) -> String {
     const FIRST_PAGE_ROWS: usize = 19;
     const NEXT_PAGE_ROWS: usize = 24;
 
@@ -76,6 +76,23 @@ pub fn build_printable_html(
             let end = (start + NEXT_PAGE_ROWS).min(lines.len());
             pages.push(&lines[start..end]);
             start = end;
+        }
+
+        // Réserver 1 ligne pour le TOTAL sur la dernière page afin d'éviter le débordement sur le pied de page
+        if opts.include_totals {
+            let last_capacity = if pages.len() == 1 {
+                FIRST_PAGE_ROWS
+            } else {
+                NEXT_PAGE_ROWS
+            };
+            if let Some(last_page) = pages.last_mut() {
+                if last_page.len() == last_capacity && last_page.len() > 1 {
+                    let split_at = last_page.len() - 1;
+                    let overflow = &last_page[split_at..];
+                    *last_page = &last_page[..split_at];
+                    pages.push(overflow);
+                }
+            }
         }
     }
 
@@ -203,12 +220,6 @@ pub fn build_printable_html(
         ));
     }
 
-    let print_script = if auto_print {
-        "<script>window.addEventListener('load', function() { setTimeout(function() { window.print(); }, 180); });</script>"
-    } else {
-        ""
-    };
-
     format!(
         r#"<!DOCTYPE html>
 <html lang="fr">
@@ -318,7 +329,6 @@ pub fn build_printable_html(
     font-size: 9pt;
   }}
 </style>
-{print_script}
 </head>
 <body>
 {body}
@@ -349,18 +359,17 @@ pub fn export_pdf(
     output_pdf: &Path,
     result: &ValidationResult,
     opts: &ExportOptions,
-) -> Result<(), String> {
-    let browser = find_headless_browser().ok_or_else(|| {
-        "Microsoft Edge ou Google Chrome est introuvable pour générer le PDF. Utilisez le bouton « Imprimer » puis choisissez Microsoft Print to PDF.".to_string()
-    })?;
+) -> AppResult<()> {
+    let browser = find_headless_browser().ok_or(AppError::BrowserNotFound)?;
 
-    let html = build_printable_html(result, opts, false);
+    let html = build_printable_html(result, opts);
     let temp_html = std::env::temp_dir().join(format!(
-        "app_controle_export_{}.html",
+        "app_controle_export_{}_{}.html",
+        std::process::id(),
         chrono::Local::now().format("%Y%m%d_%H%M%S_%3f")
     ));
     fs::write(&temp_html, html.as_bytes())
-        .map_err(|e| format!("Impossible de créer le fichier temporaire HTML : {e}"))?;
+        .map_err(|e| AppError::io("Impossible de créer le fichier temporaire HTML", e))?;
 
     let pdf_arg = format!("--print-to-pdf={}", output_pdf.display());
     let file_url = format!(
@@ -368,24 +377,32 @@ pub fn export_pdf(
         temp_html.to_string_lossy().replace('\\', "/")
     );
 
-    let status = Command::new(&browser)
-        .args([
-            "--headless=new",
-            "--disable-gpu",
-            "--no-pdf-header-footer",
-            "--print-to-pdf-no-header",
-            &pdf_arg,
-            &file_url,
-        ])
+    let mut cmd = Command::new(&browser);
+    cmd.args([
+        "--headless=new",
+        "--disable-gpu",
+        "--no-pdf-header-footer",
+        "--print-to-pdf-no-header",
+        &pdf_arg,
+        &file_url,
+    ]);
+
+    #[cfg(target_os = "windows")]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    let status = cmd
         .status()
-        .map_err(|e| format!("Échec lancement générateur PDF : {e}"))?;
+        .map_err(|e| AppError::io("Échec lancement générateur PDF", e))?;
 
     let _ = fs::remove_file(&temp_html);
 
     if status.success() && output_pdf.exists() {
         Ok(())
     } else {
-        Err("La génération du PDF a échoué. Vérifiez que le fichier cible n'est pas ouvert dans un autre lecteur.".to_string())
+        Err(AppError::PdfGenerationFailed)
     }
 }
 
@@ -394,12 +411,10 @@ pub fn export_excel(
     output_xlsx: &Path,
     result: &ValidationResult,
     opts: &ExportOptions,
-) -> Result<(), String> {
+) -> AppResult<()> {
     let mut workbook = Workbook::new();
     let sheet = workbook.add_worksheet();
-    sheet
-        .set_name("Liste Globale")
-        .map_err(|e| format!("Erreur Excel : {e}"))?;
+    sheet.set_name("Liste Globale")?;
 
     // Mise en page A4 Paysage
     sheet.set_landscape();
@@ -410,9 +425,7 @@ pub fn export_excel(
     // Largeurs de colonnes
     let widths = [7.0, 16.0, 24.0, 30.0, 15.0, 15.0, 32.0];
     for (col, w) in widths.iter().enumerate() {
-        sheet
-            .set_column_width(col as u16, *w)
-            .map_err(|e| format!("Erreur largeur colonne : {e}"))?;
+        sheet.set_column_width(col as u16, *w)?;
     }
 
     let fmt_rep = Format::new()
@@ -474,16 +487,14 @@ pub fn export_excel(
         .set_border(FormatBorder::Thin);
 
     // En-tête officiel
-    sheet
-        .merge_range(
-            0,
-            0,
-            0,
-            6,
-            "REPUBLIQUE ALGERIENNE DEMOCRATIQUE ET POPULAIRE",
-            &fmt_rep,
-        )
-        .map_err(|e| format!("Erreur Excel : {e}"))?;
+    sheet.merge_range(
+        0,
+        0,
+        0,
+        6,
+        "REPUBLIQUE ALGERIENNE DEMOCRATIQUE ET POPULAIRE",
+        &fmt_rep,
+    )?;
 
     let drt = if opts.direction_regionale.trim().is_empty() {
         "Direction Régionale du Trésor à ...................................".to_string()
@@ -504,28 +515,27 @@ pub fn export_excel(
         format!("Ordonnateur : {}", opts.ordonnateur.trim())
     };
 
-    sheet.write_string_with_format(1, 0, "Ministère des Finances", &fmt_fr).ok();
-    sheet
-        .write_string_with_format(2, 0, "Direction Générale du Trésor et de la Comptabilité", &fmt_fr)
-        .ok();
-    sheet.write_string_with_format(3, 0, &drt, &fmt_fr).ok();
-    sheet.write_string_with_format(4, 0, &poste, &fmt_fr).ok();
-    sheet.write_string_with_format(5, 0, &ord, &fmt_fr).ok();
+    sheet.write_string_with_format(1, 0, "Ministère des Finances", &fmt_fr)?;
+    sheet.write_string_with_format(
+        2,
+        0,
+        "Direction Générale du Trésor et de la Comptabilité",
+        &fmt_fr,
+    )?;
+    sheet.write_string_with_format(3, 0, &drt, &fmt_fr)?;
+    sheet.write_string_with_format(4, 0, &poste, &fmt_fr)?;
+    sheet.write_string_with_format(5, 0, &ord, &fmt_fr)?;
 
-    sheet.merge_range(1, 5, 1, 6, "وزارة المالية", &fmt_ar).ok();
-    sheet
-        .merge_range(2, 5, 2, 6, "المديرية العامة للخزينة و المحاسبة", &fmt_ar)
-        .ok();
-    sheet
-        .merge_range(3, 5, 3, 6, "المديرية الجهوية للخزينة", &fmt_ar)
-        .ok();
+    sheet.merge_range(1, 5, 1, 6, "وزارة المالية", &fmt_ar)?;
+    sheet.merge_range(2, 5, 2, 6, "المديرية العامة للخزينة و المحاسبة", &fmt_ar)?;
+    sheet.merge_range(3, 5, 3, 6, "المديرية الجهوية للخزينة", &fmt_ar)?;
 
     let titre = if opts.titre.trim().is_empty() {
         "Liste Globale"
     } else {
         opts.titre.trim()
     };
-    sheet.merge_range(6, 0, 6, 6, titre, &fmt_title).ok();
+    sheet.merge_range(6, 0, 6, 6, titre, &fmt_title)?;
 
     // En-tête du tableau (ligne 8 -> index 8)
     let header_row: u32 = 8;
@@ -538,50 +548,36 @@ pub fn export_excel(
         "Rendement",
         "Observation",
     ];
-    sheet.set_row_height(header_row, 20).ok();
+    sheet.set_row_height(header_row, 20)?;
     for (col, title) in headers.iter().enumerate() {
-        sheet
-            .write_string_with_format(header_row, col as u16, *title, &fmt_th)
-            .map_err(|e| format!("Erreur Excel : {e}"))?;
+        sheet.write_string_with_format(header_row, col as u16, *title, &fmt_th)?;
     }
-    sheet.set_repeat_rows(header_row, header_row).ok();
+    sheet.set_repeat_rows(header_row, header_row)?;
 
     // Données
     let first_data_row = header_row + 1;
     for (i, line) in result.lines.iter().enumerate() {
         let r = first_data_row + i as u32;
-        sheet.set_row_height(r, 18).ok();
-        sheet
-            .write_number_with_format(r, 0, line.line_number as f64, &fmt_center)
-            .ok();
-        sheet.write_string_with_format(r, 1, &line.nss, &fmt_center).ok();
-        sheet.write_string_with_format(r, 2, &line.rip, &fmt_center).ok();
-        sheet
-            .write_string_with_format(r, 3, line.nom_raw.trim(), &fmt_left)
-            .ok();
+        sheet.set_row_height(r, 18)?;
+        sheet.write_number_with_format(r, 0, line.line_number as f64, &fmt_center)?;
+        sheet.write_string_with_format(r, 1, &line.nss, &fmt_center)?;
+        sheet.write_string_with_format(r, 2, &line.rip, &fmt_center)?;
+        sheet.write_string_with_format(r, 3, line.nom_raw.trim(), &fmt_left)?;
 
         if let Some(m1) = line.montant1_centimes {
-            sheet
-                .write_number_with_format(r, 4, (m1 as f64) / 100.0, &fmt_num)
-                .ok();
+            sheet.write_number_with_format(r, 4, (m1 as f64) / 100.0, &fmt_num)?;
         } else {
-            sheet
-                .write_string_with_format(r, 4, &line.montant1_raw, &fmt_left)
-                .ok();
+            sheet.write_string_with_format(r, 4, &line.montant1_raw, &fmt_left)?;
         }
 
         if let Some(m2) = line.montant2_centimes {
-            sheet
-                .write_number_with_format(r, 5, (m2 as f64) / 100.0, &fmt_num)
-                .ok();
+            sheet.write_number_with_format(r, 5, (m2 as f64) / 100.0, &fmt_num)?;
         } else {
-            sheet
-                .write_string_with_format(r, 5, &line.montant2_raw, &fmt_left)
-                .ok();
+            sheet.write_string_with_format(r, 5, &line.montant2_raw, &fmt_left)?;
         }
 
         let obs = observation_for_line(line, opts.include_observations);
-        sheet.write_string_with_format(r, 6, &obs, &fmt_left).ok();
+        sheet.write_string_with_format(r, 6, &obs, &fmt_left)?;
     }
 
     // Ligne Total avec formules Excel SUM
@@ -589,41 +585,34 @@ pub fn export_excel(
         let total_row = first_data_row + result.lines.len() as u32;
         let excel_first = first_data_row + 1;
         let excel_last = first_data_row + result.lines.len() as u32;
-        sheet.set_row_height(total_row, 20).ok();
-        sheet
-            .merge_range(
-                total_row,
-                0,
-                total_row,
-                3,
-                &format!("TOTAL ({} lignes)", result.lines.len()),
-                &fmt_total_lbl,
-            )
-            .ok();
-        sheet
-            .write_formula_with_format(
-                total_row,
-                4,
-                format!("=SUM(E{excel_first}:E{excel_last})").as_str(),
-                &fmt_total_num,
-            )
-            .ok();
-        sheet
-            .write_formula_with_format(
-                total_row,
-                5,
-                format!("=SUM(F{excel_first}:F{excel_last})").as_str(),
-                &fmt_total_num,
-            )
-            .ok();
-        sheet.write_string_with_format(total_row, 6, "", &fmt_left).ok();
+        sheet.set_row_height(total_row, 20)?;
+        sheet.merge_range(
+            total_row,
+            0,
+            total_row,
+            3,
+            &format!("TOTAL ({} lignes)", result.lines.len()),
+            &fmt_total_lbl,
+        )?;
+        sheet.write_formula_with_format(
+            total_row,
+            4,
+            format!("=SUM(E{excel_first}:E{excel_last})").as_str(),
+            &fmt_total_num,
+        )?;
+        sheet.write_formula_with_format(
+            total_row,
+            5,
+            format!("=SUM(F{excel_first}:F{excel_last})").as_str(),
+            &fmt_total_num,
+        )?;
+        sheet.write_string_with_format(total_row, 6, "", &fmt_left)?;
     }
 
     sheet.set_footer("&RPage &P / &N");
 
-    workbook
-        .save(output_xlsx)
-        .map_err(|e| format!("Impossible d'enregistrer le fichier Excel : {e}"))
+    workbook.save(output_xlsx)?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -640,7 +629,7 @@ mod tests {
         let res = parse_and_validate(&lines);
         let opts = ExportOptions::default();
 
-        let html = build_printable_html(&res, &opts, false);
+        let html = build_printable_html(&res, &opts);
         assert!(html.contains("REPUBLIQUE ALGERIENNE DEMOCRATIQUE ET POPULAIRE"));
         assert!(html.contains("وزارة المالية"));
         assert!(html.contains("SOUADEK SARRA"));
@@ -650,5 +639,22 @@ mod tests {
         export_excel(&tmp_xlsx, &res, &opts).expect("export_excel should succeed");
         assert!(tmp_xlsx.exists());
         let _ = fs::remove_file(tmp_xlsx);
+    }
+
+    #[test]
+    fn test_pdf_pagination_reserves_space_for_total_row() {
+        let sample = "*0079999900197179234400000087544480000003768645951728004839SOUADEK SARRA              P".to_string();
+        let lines = vec![sample; 19];
+        let res = parse_and_validate(&lines);
+
+        let html_with_totals = build_printable_html(&res, &ExportOptions::default());
+        assert!(html_with_totals.contains("Page 2 / 2"));
+
+        let opts_no_totals = ExportOptions {
+            include_totals: false,
+            ..Default::default()
+        };
+        let html_no_totals = build_printable_html(&res, &opts_no_totals);
+        assert!(html_no_totals.contains("Page 1 / 1"));
     }
 }

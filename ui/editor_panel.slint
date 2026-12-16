@@ -1,0 +1,374 @@
+import { ScrollView } from "std-widgets.slint";
+import { EditField, IssueItem, Palette, SeverityLevel } from "theme.slint";
+import { AppButton, InputField, MultilineInputField } from "components.slint";
+
+export component EditorPanel inherits Rectangle {
+    in property <bool> has-selection: false;
+    in property <bool> edit-line-modified: false;
+    in property <int> edit-line-number: 0;
+    in-out property <string> edit-rip: "";
+    in-out property <string> edit-m1: "";
+    in-out property <string> edit-m2: "";
+    in-out property <string> edit-nss: "";
+    in-out property <string> edit-nom: "";
+    in-out property <string> edit-statut: "P";
+    in-out property <string> edit-raw: "";
+    in property <int> edit-raw-len: 0;
+    in property <int> edit-rip-len: 0;
+    in property <int> edit-m1-len: 0;
+    in property <int> edit-m2-len: 0;
+    in property <int> edit-nss-len: 0;
+    in property <int> edit-statut-len: 0;
+    in property <int> edit-nom-len: 0;
+    in property <string> edit-form-error: "";
+    in property <[IssueItem]> selected-issues: [];
+
+    callback field-text-edited(EditField, string);
+    callback raw-text-edited(string);
+    callback apply-fields-edit();
+    callback auto-fix-selected();
+    callback fix-raw-length();
+    callback apply-raw-edit();
+    callback delete-selected-line();
+
+    background: Palette.bg-surface;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Palette.border;
+    width: 440px;
+    clip: true;
+
+    if !root.has-selection : VerticalLayout {
+        padding: 20px;
+        alignment: center;
+        Text {
+            text: "Sélectionnez une ligne dans le tableau\npour voir ses anomalies et la corriger directement.";
+            color: Palette.text-subtle;
+            font-size: 13px;
+            horizontal-alignment: center;
+        }
+    }
+
+    if root.has-selection : ScrollView {
+        content-width: self.visible-width;
+
+        VerticalLayout {
+            padding: 14px;
+            spacing: 10px;
+            alignment: start;
+
+            HorizontalLayout {
+                alignment: space-between;
+                spacing: 6px;
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: "Ligne #" + root.edit-line-number;
+                        font-size: 14px;
+                        font-weight: 700;
+                        color: Palette.text-primary;
+                        vertical-alignment: center;
+                    }
+                    if root.edit-line-modified : Rectangle {
+                        height: 22px;
+                        y: 1px;
+                        border-radius: 5px;
+                        background: Palette.primary-soft;
+                        border-width: 1px;
+                        border-color: #93c5fd;
+                        HorizontalLayout {
+                            padding-left: 7px;
+                            padding-right: 7px;
+                            Text {
+                                text: "● Modifiée (non enregistrée)";
+                                font-size: 10.5px;
+                                font-weight: 700;
+                                color: Palette.primary-pressed;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+                Rectangle {
+                    height: 24px;
+                    border-radius: 5px;
+                    background: root.edit-raw-len == 87 ? Palette.success-soft : Palette.danger-soft;
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        Text {
+                            text: root.edit-raw-len + " / 87 car.";
+                            font-size: 11px;
+                            font-weight: 700;
+                            color: root.edit-raw-len == 87 ? Palette.success-text : Palette.danger-pressed;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+
+            // Liste des anomalies de la ligne
+            Rectangle {
+                background: Palette.bg-subtle;
+                border-radius: 6px;
+                border-width: 1px;
+                border-color: Palette.border;
+
+                VerticalLayout {
+                    padding: 8px;
+                    spacing: 4px;
+
+                    if root.selected-issues.length == 0 : Text {
+                        text: "✓ Aucune anomalie détectée sur cette ligne.";
+                        color: Palette.success-text;
+                        font-size: 12px;
+                        font-weight: 600;
+                    }
+
+                    for iss in root.selected-issues : Rectangle {
+                        border-radius: 4px;
+                        background: iss.severity == SeverityLevel.error ? Palette.danger-soft : Palette.warning-soft;
+                        HorizontalLayout {
+                            padding: 6px;
+                            spacing: 6px;
+                            Text {
+                                text: "[" + iss.field + "] " + iss.message;
+                                color: iss.severity == SeverityLevel.error ? Palette.danger-text : #92400e;
+                                font-size: 11px;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Formulaire champs découpés avec compteurs de caractères
+            VerticalLayout {
+                spacing: 8px;
+                alignment: start;
+
+                VerticalLayout {
+                    spacing: 3px;
+                    alignment: start;
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text { text: "RIP / CCP (20 chiffres)"; font-size: 11px; font-weight: 600; color: Palette.text-muted; }
+                        Text {
+                            text: root.edit-rip-len + " / 20";
+                            font-size: 11px;
+                            font-weight: 700;
+                            color: root.edit-rip-len == 20 ? Palette.success : Palette.danger;
+                        }
+                    }
+                    InputField {
+                        text <=> root.edit-rip;
+                        monospace: true;
+                        edited(val) => { root.field-text-edited(EditField.rip, val); }
+                    }
+                    if root.edit-rip-len != 20 : Text {
+                        text: "Erreur CCP : exactement 20 chiffres requis (" + root.edit-rip-len + " saisi(s)).";
+                        font-size: 10.5px;
+                        font-weight: 600;
+                        color: Palette.danger;
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    VerticalLayout {
+                        spacing: 3px;
+                        alignment: start;
+                        horizontal-stretch: 1;
+                        HorizontalLayout {
+                            alignment: space-between;
+                            Text { text: "Net à payer"; font-size: 11px; font-weight: 600; color: Palette.text-muted; }
+                            Text {
+                                text: root.edit-m1-len + " / 13";
+                                font-size: 11px;
+                                font-weight: 700;
+                                color: (root.edit-m1-len > 0 && root.edit-m1-len <= 13) ? Palette.success : Palette.danger;
+                            }
+                        }
+                        InputField {
+                            text <=> root.edit-m1;
+                            monospace: true;
+                            edited(val) => { root.field-text-edited(EditField.m1, val); }
+                        }
+                    }
+                    VerticalLayout {
+                        spacing: 3px;
+                        alignment: start;
+                        horizontal-stretch: 1;
+                        HorizontalLayout {
+                            alignment: space-between;
+                            Text { text: "Prime rend."; font-size: 11px; font-weight: 600; color: Palette.text-muted; }
+                            Text {
+                                text: root.edit-m2-len + " / 13";
+                                font-size: 11px;
+                                font-weight: 700;
+                                color: (root.edit-m2-len > 0 && root.edit-m2-len <= 13) ? Palette.success : Palette.danger;
+                            }
+                        }
+                        InputField {
+                            text <=> root.edit-m2;
+                            monospace: true;
+                            edited(val) => { root.field-text-edited(EditField.m2, val); }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    VerticalLayout {
+                        spacing: 3px;
+                        alignment: start;
+                        horizontal-stretch: 1.5;
+                        HorizontalLayout {
+                            alignment: space-between;
+                            Text { text: "NSS / CNAS"; font-size: 11px; font-weight: 600; color: Palette.text-muted; }
+                            Text {
+                                text: root.edit-nss-len + " / 12";
+                                font-size: 11px;
+                                font-weight: 700;
+                                color: root.edit-nss-len == 12 ? Palette.success : Palette.danger;
+                            }
+                        }
+                        InputField {
+                            text <=> root.edit-nss;
+                            monospace: true;
+                            edited(val) => { root.field-text-edited(EditField.nss, val); }
+                        }
+                    }
+                    VerticalLayout {
+                        spacing: 3px;
+                        alignment: start;
+                        width: 116px;
+                        HorizontalLayout {
+                            alignment: space-between;
+                            Text { text: "Statut (P/D/I)"; font-size: 11px; font-weight: 600; color: Palette.text-muted; }
+                            Text {
+                                text: root.edit-statut-len + "/1";
+                                font-size: 11px;
+                                font-weight: 700;
+                                color: root.edit-statut-len == 1 ? Palette.success : Palette.danger;
+                            }
+                        }
+                        InputField {
+                            text <=> root.edit-statut;
+                            monospace: true;
+                            edited(val) => { root.field-text-edited(EditField.statut, val); }
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    spacing: 3px;
+                    alignment: start;
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text { text: "Nom & Prénom"; font-size: 11px; font-weight: 600; color: Palette.text-muted; }
+                        Text {
+                            text: root.edit-nom-len + " / 27";
+                            font-size: 11px;
+                            font-weight: 700;
+                            color: (root.edit-nom-len > 0 && root.edit-nom-len <= 27) ? Palette.success : Palette.danger;
+                        }
+                    }
+                    InputField {
+                        text <=> root.edit-nom;
+                        edited(val) => { root.field-text-edited(EditField.nom, val); }
+                    }
+                }
+
+                if root.edit-form-error != "" : Rectangle {
+                    background: Palette.danger-soft;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: #fca5a5;
+                    HorizontalLayout {
+                        padding: 8px;
+                        Text {
+                            text: root.edit-form-error;
+                            color: Palette.danger-text;
+                            font-size: 11px;
+                            font-weight: 600;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    padding-top: 4px;
+                    AppButton {
+                        text: "Appliquer les champs";
+                        primary: true;
+                        horizontal-stretch: 1;
+                        clicked => { root.apply-fields-edit(); }
+                    }
+                    AppButton {
+                        text: "Correction auto";
+                        clicked => { root.auto-fix-selected(); }
+                    }
+                }
+            }
+
+            Rectangle { height: 1px; background: Palette.border; }
+
+            // Édition brute de la ligne .txt
+            VerticalLayout {
+                spacing: 6px;
+                alignment: start;
+                Text { text: "Ligne brute (.txt) — édition directe"; font-size: 11px; font-weight: 700; color: Palette.text-muted; }
+                MultilineInputField {
+                    text <=> root.edit-raw;
+                    has-error: root.edit-raw-len != 87;
+                    font-size: 12px;
+                    edited(val) => { root.raw-text-edited(val); }
+                }
+                if root.edit-raw-len != 87 : Rectangle {
+                    background: Palette.danger-soft;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: #fca5a5;
+
+                    HorizontalLayout {
+                        padding: 6px;
+                        spacing: 8px;
+                        alignment: space-between;
+
+                        Text {
+                            text: root.edit-raw-len > 87
+                                ? "Erreur : " + root.edit-raw-len + " car. (+" + (root.edit-raw-len - 87) + " en trop, espaces compris)"
+                                : "Erreur : " + root.edit-raw-len + " car. (-" + (87 - root.edit-raw-len) + " manquants)";
+                            color: Palette.danger-text;
+                            font-size: 11px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                            wrap: word-wrap;
+                            horizontal-stretch: 1;
+                        }
+                        AppButton {
+                            text: "Corriger (87)";
+                            danger: true;
+                            clicked => { root.fix-raw-length(); }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    AppButton {
+                        text: "Appliquer ligne brute";
+                        horizontal-stretch: 1;
+                        clicked => { root.apply-raw-edit(); }
+                    }
+                    AppButton {
+                        text: "Supprimer ligne";
+                        danger: true;
+                        clicked => { root.delete-selected-line(); }
+                    }
+                }
+            }
+        }
+    }
+}

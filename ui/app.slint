@@ -1,266 +1,20 @@
-import { ListView, ScrollView } from "std-widgets.slint";
+import { ListView } from "std-widgets.slint";
+import {
+    ActiveTab,
+    EditField,
+    FilterMode,
+    HistoryRow,
+    IssueItem,
+    Palette,
+    RowItem,
+    SeverityLevel,
+} from "theme.slint";
+import { AppButton, FilterChip, InputField, KpiCard } from "components.slint";
+import { EditorPanel } from "editor_panel.slint";
+import { HistoryTab } from "history_tab.slint";
+import { ExportModal } from "export_modal.slint";
 
-export struct RowItem {
-    line-index: int,
-    line-number: int,
-    severity: int, // 0 = OK, 1 = Warning, 2 = Error
-    modified: bool,
-    status-label: string,
-    rip: string,
-    montant1: string,
-    montant2: string,
-    nss: string,
-    nom: string,
-    issue-summary: string,
-    char-len: int,
-}
-
-export struct IssueItem {
-    severity: int,
-    field: string,
-    message: string,
-}
-
-export struct HistoryRow {
-    timestamp: string,
-    file-name: string,
-    file-path: string,
-    total-lines: int,
-    error-count: int,
-    warning-count: int,
-    total-m1: string,
-    total-m2: string,
-}
-
-component CloseIcon inherits Path {
-    in property <color> icon-color: #334155;
-    width: 12px;
-    height: 12px;
-    viewbox-x: 0;
-    viewbox-y: 0;
-    viewbox-width: 24;
-    viewbox-height: 24;
-    stroke: root.icon-color;
-    stroke-width: 2.5px;
-    fill: transparent;
-    commands: "M 18 6 L 6 18 M 6 6 L 18 18";
-}
-
-component AppButton inherits Rectangle {
-    in property <string> text;
-    in property <bool> primary: false;
-    in property <bool> danger: false;
-    in property <bool> dark-surface: false;
-    in property <bool> enabled: true;
-    callback clicked();
-
-    height: 32px;
-    border-radius: 6px;
-    border-width: 1px;
-    border-color: !root.enabled
-        ? (root.dark-surface ? #334155 : #e2e8f0)
-        : (root.primary ? #2563eb : (root.danger ? #dc2626 : (root.dark-surface ? #475569 : #cbd5e1)));
-    background: !root.enabled
-        ? (root.dark-surface ? #1e293b : #f1f5f9)
-        : (root.primary
-            ? (ta.pressed ? #1d4ed8 : (ta.has-hover ? #3b82f6 : #2563eb))
-            : (root.danger
-                ? (ta.pressed ? #b91c1c : (ta.has-hover ? #ef4444 : #dc2626))
-                : (root.dark-surface
-                    ? (ta.pressed ? #334155 : (ta.has-hover ? #334155 : #1e293b))
-                    : (ta.pressed ? #e2e8f0 : (ta.has-hover ? #f8fafc : #ffffff)))));
-
-    HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        alignment: center;
-        Text {
-            text: root.text;
-            font-size: 12px;
-            font-weight: 600;
-            color: !root.enabled
-                ? #94a3b8
-                : ((root.primary || root.danger || root.dark-surface) ? #ffffff : #0f172a);
-            vertical-alignment: center;
-            horizontal-alignment: center;
-        }
-    }
-
-    ta := TouchArea {
-        enabled: root.enabled;
-        mouse-cursor: root.enabled ? pointer : default;
-        clicked => { root.clicked(); }
-    }
-}
-
-component InputField inherits Rectangle {
-    in-out property <string> text;
-    in property <string> placeholder-text: "";
-    in property <bool> monospace: false;
-    in property <length> font-size: 13px;
-    property <length> scroll-x: 0px;
-    callback edited(string);
-
-    height: 34px;
-    min-width: 0px;
-    background: #ffffff;
-    border-radius: 6px;
-    border-width: 1.5px;
-    border-color: ti.has-focus ? #2563eb : #cbd5e1;
-    clip: true;
-
-    HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
-
-        clip-box := Rectangle {
-            clip: true;
-            min-width: 0px;
-            horizontal-stretch: 1;
-
-            if root.text == "" && root.placeholder-text != "" : Text {
-                text: root.placeholder-text;
-                color: #94a3b8;
-                font-size: 12px;
-                vertical-alignment: center;
-                x: 0px;
-                width: parent.width;
-                height: parent.height;
-                overflow: elide;
-            }
-
-            ti := TextInput {
-                x: root.scroll-x;
-                text <=> root.text;
-                color: #0f172a;
-                font-family: root.monospace ? "Consolas" : "";
-                font-size: root.font-size;
-                single-line: true;
-                vertical-alignment: center;
-                selection-background-color: #bfdbfe;
-                selection-foreground-color: #0f172a;
-                width: max(parent.width, self.preferred-width + 12px);
-                height: parent.height;
-                edited => {
-                    if (self.preferred-width <= clip-box.width) {
-                        root.scroll-x = 0px;
-                    }
-                    root.edited(self.text);
-                }
-                cursor-position-changed(cursor-pos) => {
-                    if (cursor-pos.x + root.scroll-x > clip-box.width - 6px) {
-                        root.scroll-x = -(cursor-pos.x - clip-box.width + 10px);
-                    } else if (cursor-pos.x + root.scroll-x < 0px) {
-                        root.scroll-x = -cursor-pos.x;
-                    }
-                    if (root.scroll-x > 0px) {
-                        root.scroll-x = 0px;
-                    }
-                }
-            }
-        }
-    }
-}
-
-component MultilineInputField inherits Rectangle {
-    in-out property <string> text;
-    in property <bool> has-error: false;
-    in property <length> font-size: 12px;
-    callback edited(string);
-
-    height: 66px;
-    min-width: 0px;
-    background: root.has-error ? #fef2f2 : #ffffff;
-    border-radius: 6px;
-    border-width: 1.5px;
-    border-color: root.has-error ? #dc2626 : (ti.has-focus ? #2563eb : #cbd5e1);
-    clip: true;
-
-    HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
-        padding-top: 6px;
-        padding-bottom: 6px;
-
-        ti := TextInput {
-            text <=> root.text;
-            color: #0f172a;
-            font-family: "Consolas";
-            font-size: root.font-size;
-            single-line: false;
-            wrap: char-wrap;
-            selection-background-color: #bfdbfe;
-            selection-foreground-color: #0f172a;
-            horizontal-stretch: 1;
-            edited => { root.edited(self.text); }
-        }
-    }
-}
-
-component KpiCard inherits Rectangle {
-    in property <string> label;
-    in property <string> value;
-    in property <color> accent: #1e293b;
-
-    background: #ffffff;
-    border-radius: 8px;
-    border-width: 1px;
-    border-color: #e2e8f0;
-    height: 58px;
-
-    VerticalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        padding-top: 8px;
-        padding-bottom: 8px;
-        spacing: 2px;
-
-        Text {
-            text: root.label;
-            color: #64748b;
-            font-size: 11px;
-            font-weight: 600;
-        }
-        Text {
-            text: root.value;
-            color: root.accent;
-            font-size: 16px;
-            font-weight: 700;
-            overflow: elide;
-        }
-    }
-}
-
-component FilterChip inherits Rectangle {
-    in property <string> label;
-    in property <bool> active;
-    in property <bool> dark-surface: false;
-    callback clicked();
-
-    height: 32px;
-    border-radius: 6px;
-    border-width: 1px;
-    border-color: root.active ? #2563eb : (root.dark-surface ? #475569 : #cbd5e1);
-    background: root.active ? #2563eb : (root.dark-surface ? #1e293b : #ffffff);
-
-    HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        alignment: center;
-        Text {
-            text: root.label;
-            color: root.active ? #ffffff : (root.dark-surface ? #e2e8f0 : #334155);
-            font-size: 12px;
-            font-weight: 600;
-            vertical-alignment: center;
-        }
-    }
-
-    TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-}
+export { ActiveTab, EditField, FilterMode, HistoryRow, IssueItem, RowItem, SeverityLevel }
 
 export component AppWindow inherits Window {
     title: "App Contrôle — Vérification & Édition Rapide (.txt)";
@@ -268,15 +22,17 @@ export component AppWindow inherits Window {
     preferred-height: 840px;
     min-width: 1080px;
     min-height: 680px;
-    background: #f1f5f9;
+    background: Palette.bg-app;
 
     // Navigation & état global
-    in-out property <int> active-tab: 0; // 0 = Contrôle, 1 = Historique
+    in-out property <ActiveTab> active-tab: ActiveTab.controle;
     in-out property <string> current-file-name: "Aucun fichier ouvert";
     in-out property <string> current-file-path: "";
     in-out property <bool> has-file: false;
     in-out property <bool> is-dirty: false;
     in-out property <int> modified-count: 0;
+    in-out property <bool> can-undo: false;
+    in-out property <bool> can-redo: false;
     in-out property <bool> auto-save-enabled: false;
     in-out property <string> status-message: "Ouvrez un fichier .txt pour lancer le contrôle instantané.";
 
@@ -290,7 +46,7 @@ export component AppWindow inherits Window {
 
     // Recherche & filtres
     in-out property <string> search-query: "";
-    in-out property <int> filter-mode: 0; // 0=Toutes, 1=Anomalies, 2=Erreurs, 3=Avertissements, 4=Valides
+    in-out property <FilterMode> filter-mode: FilterMode.all;
 
     // Données de la table
     in-out property <[RowItem]> rows: [];
@@ -338,9 +94,12 @@ export component AppWindow inherits Window {
     callback export-excel();
     callback normalize-all-names();
     callback fix-all-rip-keys();
+    callback undo();
+    callback redo();
     callback search-changed(string);
-    callback filter-changed(int);
+    callback filter-changed(FilterMode);
     callback select-line(int);
+    callback select-adjacent-line(int);
     callback apply-fields-edit();
     callback apply-raw-edit();
     callback fix-raw-length();
@@ -350,1014 +109,512 @@ export component AppWindow inherits Window {
     callback open-history-file(string);
     callback clear-history();
     callback raw-text-edited(string);
-    callback field-text-edited(int, string); // 0=rip, 1=m1, 2=m2, 3=nss, 4=statut, 5=nom
+    callback field-text-edited(EditField, string);
 
-    VerticalLayout {
-        spacing: 0px;
+    // Raccourcis clavier globaux (Ctrl+S, Ctrl+O, Ctrl+Z, Ctrl+Y, flèches Haut/Bas)
+    shortcut-scope := FocusScope {
+        key-pressed(event) => {
+            if (event.modifiers.control && (event.text == "s" || event.text == "S")) {
+                if (root.has-file) { root.save-file(); }
+                return accept;
+            }
+            if (event.modifiers.control && (event.text == "o" || event.text == "O")) {
+                root.open-file();
+                return accept;
+            }
+            if (event.modifiers.control && (event.text == "z" || event.text == "Z")) {
+                if (event.modifiers.shift) {
+                    if (root.can-redo) { root.redo(); }
+                } else {
+                    if (root.can-undo) { root.undo(); }
+                }
+                return accept;
+            }
+            if (event.modifiers.control && (event.text == "y" || event.text == "Y")) {
+                if (root.can-redo) { root.redo(); }
+                return accept;
+            }
+            if (!event.modifiers.control && !event.modifiers.alt && root.active-tab == ActiveTab.controle && !root.export-modal-open) {
+                if (event.text == Key.DownArrow) {
+                    root.select-adjacent-line(1);
+                    return accept;
+                }
+                if (event.text == Key.UpArrow) {
+                    root.select-adjacent-line(-1);
+                    return accept;
+                }
+            }
+            return reject;
+        }
 
-        // ===== BARRE SUPÉRIEURE (NAVBAR) =====
-        Rectangle {
-            height: 60px;
-            background: #0f172a;
+        VerticalLayout {
+            spacing: 0px;
 
-            HorizontalLayout {
-                padding-left: 16px;
-                padding-right: 16px;
-                padding-top: 12px;
-                padding-bottom: 12px;
-                spacing: 12px;
-                alignment: space-between;
+            // ===== BARRE SUPÉRIEURE (NAVBAR) =====
+            Rectangle {
+                height: 60px;
+                background: Palette.bg-navbar;
 
-                // Bloc gauche : Logo + actions fichier
                 HorizontalLayout {
-                    spacing: 12px;
-                    alignment: start;
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    padding-top: 12px;
+                    padding-bottom: 12px;
+                    spacing: 10px;
+                    alignment: space-between;
 
-                    VerticalLayout {
-                        alignment: center;
-                        spacing: 1px;
-                        Text {
-                            text: "APP CONTRÔLE";
-                            color: #ffffff;
-                            font-size: 14px;
-                            font-weight: 800;
-                            letter-spacing: 0.8px;
+                    // Bloc gauche : Logo + actions fichier
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: start;
+
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 1px;
+                            Text {
+                                text: "APP CONTRÔLE";
+                                color: Palette.text-on-dark;
+                                font-size: 14px;
+                                font-weight: 800;
+                                letter-spacing: 0.8px;
+                            }
+                            Text {
+                                text: root.modified-count > 0
+                                    ? root.current-file-name + " • " + root.modified-count + " ligne(s) modifiée(s)"
+                                    : (root.current-file-name + (root.is-dirty ? " • modifié" : ""));
+                                color: root.modified-count > 0 || root.is-dirty ? #fbbf24 : Palette.text-placeholder;
+                                font-size: 11px;
+                                font-weight: root.modified-count > 0 || root.is-dirty ? 600 : 400;
+                                overflow: elide;
+                            }
                         }
-                        Text {
-                            text: root.modified-count > 0
-                                ? root.current-file-name + " • " + root.modified-count + " ligne(s) modifiée(s)"
-                                : (root.current-file-name + (root.is-dirty ? " • modifié" : ""));
-                            color: root.modified-count > 0 || root.is-dirty ? #fbbf24 : #94a3b8;
-                            font-size: 11px;
-                            font-weight: root.modified-count > 0 || root.is-dirty ? 600 : 400;
-                            overflow: elide;
+
+                        Rectangle { width: 1px; height: 28px; y: 4px; background: Palette.bg-dark-hover; }
+
+                        HorizontalLayout {
+                            spacing: 6px;
+                            alignment: center;
+                            padding-top: 2px;
+
+                            AppButton {
+                                text: "Ouvrir .txt";
+                                primary: true;
+                                clicked => { root.open-file(); }
+                            }
+                            AppButton {
+                                text: root.modified-count > 0 ? "Enregistrer (" + root.modified-count + ")" : "Enregistrer";
+                                primary: root.modified-count > 0 || root.is-dirty;
+                                dark-surface: !(root.modified-count > 0 || root.is-dirty);
+                                enabled: root.has-file;
+                                clicked => { root.save-file(); }
+                            }
+                            AppButton {
+                                text: "Enregistrer sous";
+                                dark-surface: true;
+                                enabled: root.has-file;
+                                clicked => { root.save-file-as(); }
+                            }
+                            AppButton {
+                                text: "Exporter";
+                                dark-surface: true;
+                                enabled: root.has-file;
+                                clicked => { root.export-modal-open = true; }
+                            }
                         }
                     }
 
-                    Rectangle { width: 1px; height: 28px; y: 4px; background: #334155; }
-
+                    // Bloc droit : Undo/Redo + outils rapides + Auto-save + onglets
                     HorizontalLayout {
                         spacing: 6px;
-                        alignment: center;
+                        alignment: end;
                         padding-top: 2px;
 
                         AppButton {
-                            text: "Ouvrir .txt";
-                            primary: true;
-                            clicked => { root.open-file(); }
+                            text: "↶";
+                            dark-surface: true;
+                            enabled: root.can-undo;
+                            clicked => { root.undo(); }
                         }
                         AppButton {
-                            text: root.modified-count > 0 ? "Enregistrer (" + root.modified-count + ")" : "Enregistrer";
-                            primary: root.modified-count > 0 || root.is-dirty;
-                            dark-surface: !(root.modified-count > 0 || root.is-dirty);
-                            enabled: root.has-file;
-                            clicked => { root.save-file(); }
+                            text: "↷";
+                            dark-surface: true;
+                            enabled: root.can-redo;
+                            clicked => { root.redo(); }
                         }
+
+                        Rectangle { width: 1px; height: 24px; y: 4px; background: Palette.bg-dark-hover; }
+
                         AppButton {
-                            text: "Enregistrer sous";
+                            text: "MAJ noms";
                             dark-surface: true;
                             enabled: root.has-file;
-                            clicked => { root.save-file-as(); }
+                            clicked => { root.normalize-all-names(); }
                         }
                         AppButton {
-                            text: "Exporter";
+                            text: "Corriger clés RIP";
                             dark-surface: true;
                             enabled: root.has-file;
-                            clicked => { root.export-modal-open = true; }
-                        }
-                    }
-                }
-
-                // Bloc droit : outils rapides + Auto-save + onglets
-                HorizontalLayout {
-                    spacing: 8px;
-                    alignment: end;
-                    padding-top: 2px;
-
-                    AppButton {
-                        text: "MAJ noms";
-                        dark-surface: true;
-                        enabled: root.has-file;
-                        clicked => { root.normalize-all-names(); }
-                    }
-                    AppButton {
-                        text: "Corriger clés RIP";
-                        dark-surface: true;
-                        enabled: root.has-file;
-                        clicked => { root.fix-all-rip-keys(); }
-                    }
-
-                    // Toggle Auto-save aligné à 32px
-                    Rectangle {
-                        height: 32px;
-                        border-radius: 6px;
-                        border-width: 1px;
-                        border-color: root.auto-save-enabled ? #16a34a : #475569;
-                        background: root.auto-save-enabled ? #14532d : #1e293b;
-
-                        HorizontalLayout {
-                            padding-left: 10px;
-                            padding-right: 10px;
-                            spacing: 6px;
-                            alignment: center;
-
-                            VerticalLayout {
-                                alignment: center;
-                                Rectangle {
-                                    width: 8px;
-                                    height: 8px;
-                                    border-radius: 4px;
-                                    background: root.auto-save-enabled ? #4ade80 : #94a3b8;
-                                }
-                            }
-                            Text {
-                                text: root.auto-save-enabled ? "Auto-save ON" : "Auto-save OFF";
-                                color: root.auto-save-enabled ? #86efac : #cbd5e1;
-                                font-size: 11px;
-                                font-weight: 700;
-                                vertical-alignment: center;
-                            }
+                            clicked => { root.fix-all-rip-keys(); }
                         }
 
-                        TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { root.auto-save-enabled = !root.auto-save-enabled; }
-                        }
-                    }
-
-                    Rectangle { width: 1px; height: 24px; y: 4px; background: #334155; }
-
-                    FilterChip {
-                        label: "Contrôle";
-                        dark-surface: true;
-                        active: root.active-tab == 0;
-                        clicked => { root.active-tab = 0; }
-                    }
-                    FilterChip {
-                        label: "Historique (" + root.history-rows.length + ")";
-                        dark-surface: true;
-                        active: root.active-tab == 1;
-                        clicked => { root.active-tab = 1; }
-                    }
-                }
-            }
-        }
-
-        // ===== CONTENU PRINCIPAL =====
-        if root.active-tab == 0 : VerticalLayout {
-            padding: 12px;
-            spacing: 10px;
-
-            // --- CARTES KPI ---
-            HorizontalLayout {
-                spacing: 10px;
-                KpiCard { label: "TOTAL LIGNES"; value: root.total-lines; accent: #0f172a; horizontal-stretch: 1; }
-                KpiCard { label: "VALIDES"; value: root.ok-count; accent: #16a34a; horizontal-stretch: 1; }
-                KpiCard { label: "AVERTISSEMENTS"; value: root.warning-count; accent: #d97706; horizontal-stretch: 1; }
-                KpiCard { label: "ERREURS"; value: root.error-count; accent: #dc2626; horizontal-stretch: 1; }
-                KpiCard { label: "TOTAL NET À PAYER"; value: root.total-m1; accent: #1d4ed8; horizontal-stretch: 1.5; }
-                KpiCard { label: "TOTAL PRIME REND."; value: root.total-m2; accent: #0369a1; horizontal-stretch: 1.5; }
-            }
-
-            // --- BARRE RECHERCHE & FILTRES ---
-            Rectangle {
-                background: #ffffff;
-                border-radius: 8px;
-                border-width: 1px;
-                border-color: #e2e8f0;
-                height: 50px;
-
-                HorizontalLayout {
-                    padding: 8px;
-                    spacing: 8px;
-
-                    InputField {
-                        placeholder-text: "Recherche rapide (Nom, RIP, NSS, montant, n° ligne, message d'erreur)...";
-                        text <=> root.search-query;
-                        horizontal-stretch: 1;
-                        edited(val) => { root.search-changed(val); }
-                    }
-
-                    FilterChip { label: "Toutes"; active: root.filter-mode == 0; clicked => { root.filter-changed(0); } }
-                    FilterChip { label: "Anomalies"; active: root.filter-mode == 1; clicked => { root.filter-changed(1); } }
-                    FilterChip { label: "Erreurs"; active: root.filter-mode == 2; clicked => { root.filter-changed(2); } }
-                    FilterChip { label: "Avert."; active: root.filter-mode == 3; clicked => { root.filter-changed(3); } }
-                    FilterChip { label: "Valides"; active: root.filter-mode == 4; clicked => { root.filter-changed(4); } }
-
-                    AppButton {
-                        text: "+ Ligne";
-                        enabled: root.has-file;
-                        clicked => { root.add-new-line(); }
-                    }
-                }
-            }
-
-            // --- ZONE PRINCIPALE : TABLEAU + ÉDITEUR DIRECT ---
-            HorizontalLayout {
-                spacing: 12px;
-                vertical-stretch: 1;
-
-                // GAUCHE : LISTE DES LIGNES
-                Rectangle {
-                    background: #ffffff;
-                    border-radius: 8px;
-                    border-width: 1px;
-                    border-color: #e2e8f0;
-                    horizontal-stretch: 1.7;
-
-                    VerticalLayout {
-                        spacing: 0px;
-
-                        // En-tête du tableau
+                        // Toggle Auto-save
                         Rectangle {
-                            height: 34px;
-                            background: #f8fafc;
-                            border-top-left-radius: 8px;
-                            border-top-right-radius: 8px;
+                            height: 32px;
+                            border-radius: 6px;
+                            border-width: 1px;
+                            border-color: root.auto-save-enabled ? Palette.success : Palette.border-dark;
+                            background: root.auto-save-enabled ? #14532d : Palette.bg-dark-btn;
 
                             HorizontalLayout {
                                 padding-left: 10px;
                                 padding-right: 10px;
-                                spacing: 8px;
+                                spacing: 6px;
+                                alignment: center;
 
-                                Text { text: "Ligne"; width: 54px; font-size: 11px; font-weight: 700; color: #475569; vertical-alignment: center; }
-                                Text { text: "État"; width: 62px; font-size: 11px; font-weight: 700; color: #475569; vertical-alignment: center; }
-                                Text { text: "RIP (20)"; width: 158px; font-size: 11px; font-weight: 700; color: #475569; vertical-alignment: center; }
-                                Text { text: "Net à payer"; width: 96px; font-size: 11px; font-weight: 700; color: #475569; vertical-alignment: center; horizontal-alignment: right; }
-                                Text { text: "Prime rend."; width: 96px; font-size: 11px; font-weight: 700; color: #475569; vertical-alignment: center; horizontal-alignment: right; }
-                                Text { text: "NSS"; width: 104px; font-size: 11px; font-weight: 700; color: #475569; vertical-alignment: center; }
-                                Text { text: "Nom & Prénom"; width: 175px; font-size: 11px; font-weight: 700; color: #475569; vertical-alignment: center; }
-                                Text { text: "Contrôle"; horizontal-stretch: 1; font-size: 11px; font-weight: 700; color: #475569; vertical-alignment: center; }
+                                VerticalLayout {
+                                    alignment: center;
+                                    Rectangle {
+                                        width: 8px;
+                                        height: 8px;
+                                        border-radius: 4px;
+                                        background: root.auto-save-enabled ? #4ade80 : Palette.text-placeholder;
+                                    }
+                                }
+                                Text {
+                                    text: root.auto-save-enabled ? "Auto-save ON" : "Auto-save OFF";
+                                    color: root.auto-save-enabled ? #86efac : Palette.border-strong;
+                                    font-size: 11px;
+                                    font-weight: 700;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.auto-save-enabled = !root.auto-save-enabled; }
                             }
                         }
 
-                        Rectangle { height: 1px; background: #e2e8f0; }
+                        Rectangle { width: 1px; height: 24px; y: 4px; background: Palette.bg-dark-hover; }
 
-                        if root.rows.length == 0 : Rectangle {
-                            vertical-stretch: 1;
-                            Text {
-                                text: root.has-file ? "Aucune ligne ne correspond au filtre ou à la recherche." : "Cliquez sur « Ouvrir .txt » pour charger et contrôler un fichier.";
-                                color: #64748b;
-                                font-size: 13px;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
-                            }
+                        FilterChip {
+                            label: "Contrôle";
+                            dark-surface: true;
+                            active: root.active-tab == ActiveTab.controle;
+                            clicked => { root.active-tab = ActiveTab.controle; }
+                        }
+                        FilterChip {
+                            label: "Historique (" + root.history-rows.length + ")";
+                            dark-surface: true;
+                            active: root.active-tab == ActiveTab.history;
+                            clicked => { root.active-tab = ActiveTab.history; }
+                        }
+                    }
+                }
+            }
+
+            // ===== CONTENU PRINCIPAL =====
+            if root.active-tab == ActiveTab.controle : VerticalLayout {
+                padding: 12px;
+                spacing: 10px;
+
+                // --- CARTES KPI ---
+                HorizontalLayout {
+                    spacing: 10px;
+                    KpiCard { label: "TOTAL LIGNES"; value: root.total-lines; accent: Palette.text-primary; horizontal-stretch: 1; }
+                    KpiCard { label: "VALIDES"; value: root.ok-count; accent: Palette.success; horizontal-stretch: 1; }
+                    KpiCard { label: "AVERTISSEMENTS"; value: root.warning-count; accent: Palette.warning; horizontal-stretch: 1; }
+                    KpiCard { label: "ERREURS"; value: root.error-count; accent: Palette.danger; horizontal-stretch: 1; }
+                    KpiCard { label: "TOTAL NET À PAYER"; value: root.total-m1; accent: Palette.primary-pressed; horizontal-stretch: 1.5; }
+                    KpiCard { label: "TOTAL PRIME REND."; value: root.total-m2; accent: #0369a1; horizontal-stretch: 1.5; }
+                }
+
+                // --- BARRE RECHERCHE & FILTRES ---
+                Rectangle {
+                    background: Palette.bg-surface;
+                    border-radius: 8px;
+                    border-width: 1px;
+                    border-color: Palette.border;
+                    height: 50px;
+
+                    HorizontalLayout {
+                        padding: 8px;
+                        spacing: 8px;
+
+                        InputField {
+                            placeholder-text: "Recherche rapide (Nom, RIP, NSS, montant, n° ligne, message d'erreur)...";
+                            text <=> root.search-query;
+                            horizontal-stretch: 1;
+                            edited(val) => { root.search-changed(val); }
                         }
 
-                        if root.rows.length > 0 : ListView {
-                            vertical-stretch: 1;
-                            for row in root.rows : Rectangle {
+                        FilterChip { label: "Toutes"; active: root.filter-mode == FilterMode.all; clicked => { root.filter-changed(FilterMode.all); } }
+                        FilterChip { label: "Anomalies"; active: root.filter-mode == FilterMode.anomalies; clicked => { root.filter-changed(FilterMode.anomalies); } }
+                        FilterChip { label: "Erreurs"; active: root.filter-mode == FilterMode.errors; clicked => { root.filter-changed(FilterMode.errors); } }
+                        FilterChip { label: "Avert."; active: root.filter-mode == FilterMode.warnings; clicked => { root.filter-changed(FilterMode.warnings); } }
+                        FilterChip { label: "Valides"; active: root.filter-mode == FilterMode.valid; clicked => { root.filter-changed(FilterMode.valid); } }
+
+                        AppButton {
+                            text: "+ Ligne";
+                            enabled: root.has-file;
+                            clicked => { root.add-new-line(); }
+                        }
+                    }
+                }
+
+                // --- ZONE PRINCIPALE : TABLEAU + ÉDITEUR DIRECT ---
+                HorizontalLayout {
+                    spacing: 12px;
+                    vertical-stretch: 1;
+
+                    // GAUCHE : LISTE DES LIGNES
+                    Rectangle {
+                        background: Palette.bg-surface;
+                        border-radius: 8px;
+                        border-width: 1px;
+                        border-color: Palette.border;
+                        horizontal-stretch: 1.7;
+
+                        VerticalLayout {
+                            spacing: 0px;
+
+                            // En-tête du tableau
+                            Rectangle {
                                 height: 34px;
-                                background: row.line-index == root.selected-line-index
-                                    ? #dbeafe
-                                    : (row.severity == 2 ? #fef2f2 : (row.severity == 1 ? #fffbeb : #ffffff));
-
-                                TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => { root.select-line(row.line-index); }
-                                }
-
-                                // Barre d'accent bleue si la ligne est modifiée en attente d'enregistrement
-                                if row.modified : Rectangle {
-                                    x: 0px;
-                                    y: 0px;
-                                    width: 4px;
-                                    height: parent.height;
-                                    background: #2563eb;
-                                }
+                                background: Palette.bg-subtle;
+                                border-top-left-radius: 8px;
+                                border-top-right-radius: 8px;
 
                                 HorizontalLayout {
                                     padding-left: 10px;
                                     padding-right: 10px;
                                     spacing: 8px;
 
-                                    Text {
-                                        text: row.modified ? ("#" + row.line-number + " *") : ("#" + row.line-number);
-                                        width: 54px;
-                                        font-size: 12px;
-                                        font-weight: 700;
-                                        color: row.modified ? #1d4ed8 : #334155;
-                                        vertical-alignment: center;
+                                    Text { text: "Ligne"; width: 54px; font-size: 11px; font-weight: 700; color: Palette.text-muted; vertical-alignment: center; }
+                                    Text { text: "État"; width: 62px; font-size: 11px; font-weight: 700; color: Palette.text-muted; vertical-alignment: center; }
+                                    Text { text: "RIP (20)"; width: 158px; font-size: 11px; font-weight: 700; color: Palette.text-muted; vertical-alignment: center; }
+                                    Text { text: "Net à payer"; width: 96px; font-size: 11px; font-weight: 700; color: Palette.text-muted; vertical-alignment: center; horizontal-alignment: right; }
+                                    Text { text: "Prime rend."; width: 96px; font-size: 11px; font-weight: 700; color: Palette.text-muted; vertical-alignment: center; horizontal-alignment: right; }
+                                    Text { text: "NSS"; width: 104px; font-size: 11px; font-weight: 700; color: Palette.text-muted; vertical-alignment: center; }
+                                    Text { text: "Nom & Prénom"; width: 175px; font-size: 11px; font-weight: 700; color: Palette.text-muted; vertical-alignment: center; }
+                                    Text { text: "Contrôle"; horizontal-stretch: 1; font-size: 11px; font-weight: 700; color: Palette.text-muted; vertical-alignment: center; }
+                                }
+                            }
+
+                            Rectangle { height: 1px; background: Palette.border; }
+
+                            if root.rows.length == 0 : Rectangle {
+                                vertical-stretch: 1;
+                                Text {
+                                    text: root.has-file ? "Aucune ligne ne correspond au filtre ou à la recherche." : "Cliquez sur « Ouvrir .txt » pour charger et contrôler un fichier.";
+                                    color: Palette.text-subtle;
+                                    font-size: 13px;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            if root.rows.length > 0 : ListView {
+                                vertical-stretch: 1;
+                                for row in root.rows : Rectangle {
+                                    height: 34px;
+                                    background: row.line-index == root.selected-line-index
+                                        ? Palette.primary-soft
+                                        : (row.severity == SeverityLevel.error ? Palette.danger-bg : (row.severity == SeverityLevel.warning ? Palette.warning-bg : Palette.bg-surface));
+
+                                    TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            shortcut-scope.focus();
+                                            root.select-line(row.line-index);
+                                        }
+                                    }
+
+                                    if row.modified : Rectangle {
+                                        x: 0px;
+                                        y: 0px;
+                                        width: 4px;
+                                        height: parent.height;
+                                        background: Palette.primary;
+                                    }
+
+                                    HorizontalLayout {
+                                        padding-left: 10px;
+                                        padding-right: 10px;
+                                        spacing: 8px;
+
+                                        Text {
+                                            text: row.modified ? ("#" + row.line-number + " *") : ("#" + row.line-number);
+                                            width: 54px;
+                                            font-size: 12px;
+                                            font-weight: 700;
+                                            color: row.modified ? Palette.primary-pressed : Palette.text-secondary;
+                                            vertical-alignment: center;
+                                        }
+
+                                        Rectangle {
+                                            width: 62px;
+                                            height: 22px;
+                                            y: 6px;
+                                            border-radius: 4px;
+                                            background: row.severity == SeverityLevel.error ? Palette.danger-soft : (row.severity == SeverityLevel.warning ? Palette.warning-soft : Palette.success-soft);
+                                            Text {
+                                                text: row.status-label;
+                                                font-size: 10px;
+                                                font-weight: 700;
+                                                color: row.severity == SeverityLevel.error ? Palette.danger-pressed : (row.severity == SeverityLevel.warning ? Palette.warning-text : Palette.success-text);
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+
+                                        Text {
+                                            text: row.rip;
+                                            width: 158px;
+                                            font-family: Palette.font-mono;
+                                            font-size: 12px;
+                                            color: Palette.text-primary;
+                                            vertical-alignment: center;
+                                            overflow: elide;
+                                        }
+                                        Text {
+                                            text: row.montant1;
+                                            width: 96px;
+                                            font-family: Palette.font-mono;
+                                            font-size: 12px;
+                                            color: Palette.text-primary;
+                                            vertical-alignment: center;
+                                            horizontal-alignment: right;
+                                            overflow: elide;
+                                        }
+                                        Text {
+                                            text: row.montant2;
+                                            width: 96px;
+                                            font-family: Palette.font-mono;
+                                            font-size: 12px;
+                                            color: Palette.text-secondary;
+                                            vertical-alignment: center;
+                                            horizontal-alignment: right;
+                                            overflow: elide;
+                                        }
+                                        Text {
+                                            text: row.nss;
+                                            width: 104px;
+                                            font-family: Palette.font-mono;
+                                            font-size: 12px;
+                                            color: Palette.text-primary;
+                                            vertical-alignment: center;
+                                            overflow: elide;
+                                        }
+                                        Text {
+                                            text: row.nom;
+                                            width: 175px;
+                                            font-size: 12px;
+                                            color: Palette.text-primary;
+                                            vertical-alignment: center;
+                                            overflow: elide;
+                                        }
+                                        Text {
+                                            text: row.issue-summary;
+                                            horizontal-stretch: 1;
+                                            font-size: 11px;
+                                            color: row.severity == SeverityLevel.error ? Palette.danger-pressed : (row.severity == SeverityLevel.warning ? Palette.warning-text : Palette.success-text);
+                                            vertical-alignment: center;
+                                            overflow: elide;
+                                        }
                                     }
 
                                     Rectangle {
-                                        width: 62px;
-                                        height: 22px;
-                                        y: 6px;
-                                        border-radius: 4px;
-                                        background: row.severity == 2 ? #fee2e2 : (row.severity == 1 ? #fef3c7 : #dcfce7);
-                                        Text {
-                                            text: row.status-label;
-                                            font-size: 10px;
-                                            font-weight: 700;
-                                            color: row.severity == 2 ? #b91c1c : (row.severity == 1 ? #b45309 : #15803d);
-                                            horizontal-alignment: center;
-                                            vertical-alignment: center;
-                                        }
+                                        y: parent.height - 1px;
+                                        height: 1px;
+                                        background: Palette.border;
                                     }
-
-                                    Text {
-                                        text: row.rip;
-                                        width: 158px;
-                                        font-family: "Consolas";
-                                        font-size: 12px;
-                                        color: #0f172a;
-                                        vertical-alignment: center;
-                                        overflow: elide;
-                                    }
-                                    Text {
-                                        text: row.montant1;
-                                        width: 96px;
-                                        font-family: "Consolas";
-                                        font-size: 12px;
-                                        color: #0f172a;
-                                        vertical-alignment: center;
-                                        horizontal-alignment: right;
-                                        overflow: elide;
-                                    }
-                                    Text {
-                                        text: row.montant2;
-                                        width: 96px;
-                                        font-family: "Consolas";
-                                        font-size: 12px;
-                                        color: #334155;
-                                        vertical-alignment: center;
-                                        horizontal-alignment: right;
-                                        overflow: elide;
-                                    }
-                                    Text {
-                                        text: row.nss;
-                                        width: 104px;
-                                        font-family: "Consolas";
-                                        font-size: 12px;
-                                        color: #0f172a;
-                                        vertical-alignment: center;
-                                        overflow: elide;
-                                    }
-                                    Text {
-                                        text: row.nom;
-                                        width: 175px;
-                                        font-size: 12px;
-                                        color: #0f172a;
-                                        vertical-alignment: center;
-                                        overflow: elide;
-                                    }
-                                    Text {
-                                        text: row.issue-summary;
-                                        horizontal-stretch: 1;
-                                        font-size: 11px;
-                                        color: row.severity == 2 ? #b91c1c : (row.severity == 1 ? #b45309 : #15803d);
-                                        vertical-alignment: center;
-                                        overflow: elide;
-                                    }
-                                }
-
-                                Rectangle {
-                                    y: parent.height - 1px;
-                                    height: 1px;
-                                    background: #e2e8f0;
                                 }
                             }
                         }
                     }
-                }
 
-                // DROITE : INSPECTEUR & ÉDITEUR DIRECT
-                Rectangle {
-                    background: #ffffff;
-                    border-radius: 8px;
-                    border-width: 1px;
-                    border-color: #e2e8f0;
-                    width: 440px;
-                    clip: true;
+                    // DROITE : INSPECTEUR & ÉDITEUR DIRECT
+                    EditorPanel {
+                        has-selection: root.has-selection;
+                        edit-line-modified: root.edit-line-modified;
+                        edit-line-number: root.edit-line-number;
+                        edit-rip <=> root.edit-rip;
+                        edit-m1 <=> root.edit-m1;
+                        edit-m2 <=> root.edit-m2;
+                        edit-nss <=> root.edit-nss;
+                        edit-nom <=> root.edit-nom;
+                        edit-statut <=> root.edit-statut;
+                        edit-raw <=> root.edit-raw;
+                        edit-raw-len: root.edit-raw-len;
+                        edit-rip-len: root.edit-rip-len;
+                        edit-m1-len: root.edit-m1-len;
+                        edit-m2-len: root.edit-m2-len;
+                        edit-nss-len: root.edit-nss-len;
+                        edit-statut-len: root.edit-statut-len;
+                        edit-nom-len: root.edit-nom-len;
+                        edit-form-error: root.edit-form-error;
+                        selected-issues: root.selected-issues;
 
-                    if !root.has-selection : VerticalLayout {
-                        padding: 20px;
-                        alignment: center;
-                        Text {
-                            text: "Sélectionnez une ligne dans le tableau\npour voir ses anomalies et la corriger directement.";
-                            color: #64748b;
-                            font-size: 13px;
-                            horizontal-alignment: center;
-                        }
-                    }
-
-                    if root.has-selection : ScrollView {
-                        content-width: self.visible-width;
-
-                        VerticalLayout {
-                            padding: 14px;
-                            spacing: 10px;
-                            alignment: start;
-
-                        HorizontalLayout {
-                            alignment: space-between;
-                            spacing: 6px;
-                            HorizontalLayout {
-                                spacing: 6px;
-                                Text {
-                                    text: "Ligne #" + root.edit-line-number;
-                                    font-size: 14px;
-                                    font-weight: 700;
-                                    color: #0f172a;
-                                    vertical-alignment: center;
-                                }
-                                if root.edit-line-modified : Rectangle {
-                                    height: 22px;
-                                    y: 1px;
-                                    border-radius: 5px;
-                                    background: #dbeafe;
-                                    border-width: 1px;
-                                    border-color: #93c5fd;
-                                    HorizontalLayout {
-                                        padding-left: 7px;
-                                        padding-right: 7px;
-                                        Text {
-                                            text: "● Modifiée (non enregistrée)";
-                                            font-size: 10.5px;
-                                            font-weight: 700;
-                                            color: #1d4ed8;
-                                            vertical-alignment: center;
-                                        }
-                                    }
-                                }
-                            }
-                            Rectangle {
-                                height: 24px;
-                                border-radius: 5px;
-                                background: root.edit-raw-len == 87 ? #dcfce7 : #fee2e2;
-                                HorizontalLayout {
-                                    padding-left: 8px;
-                                    padding-right: 8px;
-                                    Text {
-                                        text: root.edit-raw-len + " / 87 car.";
-                                        font-size: 11px;
-                                        font-weight: 700;
-                                        color: root.edit-raw-len == 87 ? #15803d : #b91c1c;
-                                        vertical-alignment: center;
-                                    }
-                                }
-                            }
-                        }
-
-                        // Liste des anomalies de la ligne
-                        Rectangle {
-                            background: #f8fafc;
-                            border-radius: 6px;
-                            border-width: 1px;
-                            border-color: #e2e8f0;
-
-                            VerticalLayout {
-                                padding: 8px;
-                                spacing: 4px;
-
-                                if root.selected-issues.length == 0 : Text {
-                                    text: "✓ Aucune anomalie détectée sur cette ligne.";
-                                    color: #15803d;
-                                    font-size: 12px;
-                                    font-weight: 600;
-                                }
-
-                                for iss in root.selected-issues : Rectangle {
-                                    border-radius: 4px;
-                                    background: iss.severity == 2 ? #fee2e2 : #fef3c7;
-                                    HorizontalLayout {
-                                        padding: 6px;
-                                        spacing: 6px;
-                                        Text {
-                                            text: "[" + iss.field + "] " + iss.message;
-                                            color: iss.severity == 2 ? #991b1b : #92400e;
-                                            font-size: 11px;
-                                            wrap: word-wrap;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Formulaire champs découpés avec compteurs de caractères
-                        VerticalLayout {
-                            spacing: 8px;
-                            alignment: start;
-
-                            VerticalLayout {
-                                spacing: 3px;
-                                alignment: start;
-                                HorizontalLayout {
-                                    alignment: space-between;
-                                    Text { text: "RIP / CCP (20 chiffres)"; font-size: 11px; font-weight: 600; color: #475569; }
-                                    Text {
-                                        text: root.edit-rip-len + " / 20";
-                                        font-size: 11px;
-                                        font-weight: 700;
-                                        color: root.edit-rip-len == 20 ? #16a34a : #dc2626;
-                                    }
-                                }
-                                InputField {
-                                    text <=> root.edit-rip;
-                                    monospace: true;
-                                    edited(val) => { root.field-text-edited(0, val); }
-                                }
-                                if root.edit-rip-len != 20 : Text {
-                                    text: "Erreur CCP : exactement 20 chiffres requis (" + root.edit-rip-len + " saisi(s)).";
-                                    font-size: 10.5px;
-                                    font-weight: 600;
-                                    color: #dc2626;
-                                }
-                            }
-
-                            HorizontalLayout {
-                                spacing: 8px;
-                                VerticalLayout {
-                                    spacing: 3px;
-                                    alignment: start;
-                                    horizontal-stretch: 1;
-                                    HorizontalLayout {
-                                        alignment: space-between;
-                                        Text { text: "Net à payer"; font-size: 11px; font-weight: 600; color: #475569; }
-                                        Text {
-                                            text: root.edit-m1-len + " / 13";
-                                            font-size: 11px;
-                                            font-weight: 700;
-                                            color: (root.edit-m1-len > 0 && root.edit-m1-len <= 13) ? #16a34a : #dc2626;
-                                        }
-                                    }
-                                    InputField {
-                                        text <=> root.edit-m1;
-                                        monospace: true;
-                                        edited(val) => { root.field-text-edited(1, val); }
-                                    }
-                                }
-                                VerticalLayout {
-                                    spacing: 3px;
-                                    alignment: start;
-                                    horizontal-stretch: 1;
-                                    HorizontalLayout {
-                                        alignment: space-between;
-                                        Text { text: "Prime rend."; font-size: 11px; font-weight: 600; color: #475569; }
-                                        Text {
-                                            text: root.edit-m2-len + " / 13";
-                                            font-size: 11px;
-                                            font-weight: 700;
-                                            color: (root.edit-m2-len > 0 && root.edit-m2-len <= 13) ? #16a34a : #dc2626;
-                                        }
-                                    }
-                                    InputField {
-                                        text <=> root.edit-m2;
-                                        monospace: true;
-                                        edited(val) => { root.field-text-edited(2, val); }
-                                    }
-                                }
-                            }
-
-                            HorizontalLayout {
-                                spacing: 8px;
-                                VerticalLayout {
-                                    spacing: 3px;
-                                    alignment: start;
-                                    horizontal-stretch: 1.5;
-                                    HorizontalLayout {
-                                        alignment: space-between;
-                                        Text { text: "NSS / CNAS"; font-size: 11px; font-weight: 600; color: #475569; }
-                                        Text {
-                                            text: root.edit-nss-len + " / 12";
-                                            font-size: 11px;
-                                            font-weight: 700;
-                                            color: root.edit-nss-len == 12 ? #16a34a : #dc2626;
-                                        }
-                                    }
-                                    InputField {
-                                        text <=> root.edit-nss;
-                                        monospace: true;
-                                        edited(val) => { root.field-text-edited(3, val); }
-                                    }
-                                }
-                                VerticalLayout {
-                                    spacing: 3px;
-                                    alignment: start;
-                                    width: 116px;
-                                    HorizontalLayout {
-                                        alignment: space-between;
-                                        Text { text: "Statut (P/D/I)"; font-size: 11px; font-weight: 600; color: #475569; }
-                                        Text {
-                                            text: root.edit-statut-len + "/1";
-                                            font-size: 11px;
-                                            font-weight: 700;
-                                            color: root.edit-statut-len == 1 ? #16a34a : #dc2626;
-                                        }
-                                    }
-                                    InputField {
-                                        text <=> root.edit-statut;
-                                        monospace: true;
-                                        edited(val) => { root.field-text-edited(4, val); }
-                                    }
-                                }
-                            }
-
-                            VerticalLayout {
-                                spacing: 3px;
-                                alignment: start;
-                                HorizontalLayout {
-                                    alignment: space-between;
-                                    Text { text: "Nom & Prénom"; font-size: 11px; font-weight: 600; color: #475569; }
-                                    Text {
-                                        text: root.edit-nom-len + " / 27";
-                                        font-size: 11px;
-                                        font-weight: 700;
-                                        color: (root.edit-nom-len > 0 && root.edit-nom-len <= 27) ? #16a34a : #dc2626;
-                                    }
-                                }
-                                InputField {
-                                    text <=> root.edit-nom;
-                                    edited(val) => { root.field-text-edited(5, val); }
-                                }
-                            }
-
-                            if root.edit-form-error != "" : Rectangle {
-                                background: #fee2e2;
-                                border-radius: 6px;
-                                border-width: 1px;
-                                border-color: #fca5a5;
-                                HorizontalLayout {
-                                    padding: 8px;
-                                    Text {
-                                        text: root.edit-form-error;
-                                        color: #991b1b;
-                                        font-size: 11px;
-                                        font-weight: 600;
-                                        wrap: word-wrap;
-                                    }
-                                }
-                            }
-
-                            HorizontalLayout {
-                                spacing: 8px;
-                                padding-top: 4px;
-                                AppButton {
-                                    text: "Appliquer les champs";
-                                    primary: true;
-                                    horizontal-stretch: 1;
-                                    clicked => { root.apply-fields-edit(); }
-                                }
-                                AppButton {
-                                    text: "Correction auto";
-                                    clicked => { root.auto-fix-selected(); }
-                                }
-                            }
-                        }
-
-                        Rectangle { height: 1px; background: #e2e8f0; }
-
-                        // Édition brute de la ligne .txt (multi-ligne)
-                        VerticalLayout {
-                            spacing: 6px;
-                            alignment: start;
-                            Text { text: "Ligne brute (.txt) — édition directe"; font-size: 11px; font-weight: 700; color: #475569; }
-                            MultilineInputField {
-                                text <=> root.edit-raw;
-                                has-error: root.edit-raw-len != 87;
-                                font-size: 12px;
-                                edited(val) => { root.raw-text-edited(val); }
-                            }
-                            if root.edit-raw-len != 87 : Rectangle {
-                                background: #fee2e2;
-                                border-radius: 6px;
-                                border-width: 1px;
-                                border-color: #fca5a5;
-
-                                HorizontalLayout {
-                                    padding: 6px;
-                                    spacing: 8px;
-                                    alignment: space-between;
-
-                                    Text {
-                                        text: root.edit-raw-len > 87
-                                            ? "Erreur : " + root.edit-raw-len + " car. (+" + (root.edit-raw-len - 87) + " en trop, espaces compris)"
-                                            : "Erreur : " + root.edit-raw-len + " car. (-" + (87 - root.edit-raw-len) + " manquants)";
-                                        color: #991b1b;
-                                        font-size: 11px;
-                                        font-weight: 600;
-                                        vertical-alignment: center;
-                                        wrap: word-wrap;
-                                        horizontal-stretch: 1;
-                                    }
-                                    AppButton {
-                                        text: "Corriger (87)";
-                                        danger: true;
-                                        clicked => { root.fix-raw-length(); }
-                                    }
-                                }
-                            }
-                            HorizontalLayout {
-                                spacing: 8px;
-                                AppButton {
-                                    text: "Appliquer ligne brute";
-                                    horizontal-stretch: 1;
-                                    clicked => { root.apply-raw-edit(); }
-                                }
-                                AppButton {
-                                    text: "Supprimer ligne";
-                                    danger: true;
-                                    clicked => { root.delete-selected-line(); }
-                                }
-                            }
-                        }
-                    }
+                        field-text-edited(field, val) => { root.field-text-edited(field, val); }
+                        raw-text-edited(val) => { root.raw-text-edited(val); }
+                        apply-fields-edit => { root.apply-fields-edit(); }
+                        auto-fix-selected => { root.auto-fix-selected(); }
+                        fix-raw-length => { root.fix-raw-length(); }
+                        apply-raw-edit => { root.apply-raw-edit(); }
+                        delete-selected-line => { root.delete-selected-line(); }
                     }
                 }
             }
-        }
 
-        // ===== ONGLET HISTORIQUE =====
-        if root.active-tab == 1 : VerticalLayout {
-            padding: 16px;
-            spacing: 12px;
-            vertical-stretch: 1;
-
-            HorizontalLayout {
-                alignment: space-between;
-                Text {
-                    text: "Historique des fichiers contrôlés";
-                    font-size: 16px;
-                    font-weight: 700;
-                    color: #0f172a;
-                }
-                AppButton {
-                    text: "Vider l'historique";
-                    danger: true;
-                    enabled: root.history-rows.length > 0;
-                    clicked => { root.clear-history(); }
-                }
+            // ===== ONGLET HISTORIQUE =====
+            if root.active-tab == ActiveTab.history : HistoryTab {
+                history-rows: root.history-rows;
+                open-history-file(path) => { root.open-history-file(path); }
+                clear-history => { root.clear-history(); }
             }
 
+            // ===== BARRE DE STATUT =====
             Rectangle {
-                background: #ffffff;
-                border-radius: 8px;
-                border-width: 1px;
-                border-color: #e2e8f0;
-                vertical-stretch: 1;
+                height: 28px;
+                background: Palette.bg-statusbar;
 
-                if root.history-rows.length == 0 : Text {
-                    text: "Aucun fichier vérifié dans l'historique pour le moment.";
-                    color: #64748b;
-                    font-size: 13px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
+                HorizontalLayout {
+                    padding-left: 14px;
+                    padding-right: 14px;
+                    alignment: space-between;
 
-                if root.history-rows.length > 0 : ListView {
-                    for h in root.history-rows : Rectangle {
-                        height: 54px;
-                        background: #ffffff;
-
-                        HorizontalLayout {
-                            padding-left: 14px;
-                            padding-right: 14px;
-                            spacing: 12px;
-                            alignment: space-between;
-
-                            VerticalLayout {
-                                alignment: center;
-                                spacing: 2px;
-                                horizontal-stretch: 1;
-                                Text {
-                                    text: h.file-name + "  —  " + h.timestamp;
-                                    font-size: 13px;
-                                    font-weight: 700;
-                                    color: #0f172a;
-                                    overflow: elide;
-                                }
-                                Text {
-                                    text: h.file-path;
-                                    font-size: 11px;
-                                    color: #64748b;
-                                    overflow: elide;
-                                }
-                            }
-
-                            HorizontalLayout {
-                                spacing: 14px;
-                                alignment: end;
-
-                                Text { text: h.total-lines + " lignes"; font-size: 12px; color: #334155; vertical-alignment: center; }
-                                Text {
-                                    text: h.error-count + " err.";
-                                    font-size: 12px;
-                                    font-weight: 700;
-                                    color: h.error-count > 0 ? #dc2626 : #16a34a;
-                                    vertical-alignment: center;
-                                }
-                                Text {
-                                    text: h.warning-count + " avert.";
-                                    font-size: 12px;
-                                    font-weight: 700;
-                                    color: h.warning-count > 0 ? #d97706 : #64748b;
-                                    vertical-alignment: center;
-                                }
-                                Text { text: "Net: " + h.total-m1; font-size: 12px; color: #1d4ed8; vertical-alignment: center; }
-
-                                VerticalLayout {
-                                    alignment: center;
-                                    AppButton {
-                                        text: "Rouvrir";
-                                        primary: true;
-                                        clicked => { root.open-history-file(h.file-path); }
-                                    }
-                                }
-                            }
-                        }
-
-                        Rectangle {
-                            y: parent.height - 1px;
-                            height: 1px;
-                            background: #e2e8f0;
-                        }
+                    Text {
+                        text: root.status-message;
+                        font-size: 11px;
+                        color: Palette.text-secondary;
+                        vertical-alignment: center;
+                        overflow: elide;
                     }
-                }
-            }
-        }
-
-        // ===== BARRE DE STATUT =====
-        Rectangle {
-            height: 28px;
-            background: #e2e8f0;
-
-            HorizontalLayout {
-                padding-left: 14px;
-                padding-right: 14px;
-                alignment: space-between;
-
-                Text {
-                    text: root.status-message;
-                    font-size: 11px;
-                    color: #334155;
-                    vertical-alignment: center;
-                    overflow: elide;
-                }
-                Text {
-                    text: root.current-file-path;
-                    font-size: 11px;
-                    color: #64748b;
-                    vertical-alignment: center;
-                    overflow: elide;
+                    Text {
+                        text: root.current-file-path;
+                        font-size: 11px;
+                        color: Palette.text-subtle;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
                 }
             }
         }
     }
 
     // ===== MODAL IMPRESSION / EXPORT PDF & EXCEL =====
-    if root.export-modal-open : Rectangle {
-        width: 100%;
-        height: 100%;
-        background: #0f172a99;
+    if root.export-modal-open : ExportModal {
+        exp-titre <=> root.exp-titre;
+        exp-drt <=> root.exp-drt;
+        exp-poste <=> root.exp-poste;
+        exp-ordonnateur <=> root.exp-ordonnateur;
+        exp-include-totals <=> root.exp-include-totals;
+        exp-include-obs <=> root.exp-include-obs;
 
-        TouchArea {
-            clicked => { root.export-modal-open = false; }
-        }
-
-        Rectangle {
-            width: 680px;
-            height: 465px;
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
-            background: #ffffff;
-            border-radius: 12px;
-            border-width: 1px;
-            border-color: #cbd5e1;
-            drop-shadow-blur: 24px;
-            drop-shadow-color: #00000040;
-            clip: true;
-
-            TouchArea {}
-
-            VerticalLayout {
-                padding: 20px;
-                spacing: 12px;
-
-                HorizontalLayout {
-                    alignment: space-between;
-
-                    Text {
-                        text: "Exporter — Modèle Officiel (A4 Paysage)";
-                        font-size: 16px;
-                        font-weight: 700;
-                        color: #0f172a;
-                        vertical-alignment: center;
-                    }
-
-                    Rectangle {
-                        width: 32px;
-                        height: 32px;
-                        border-radius: 6px;
-                        border-width: 1px;
-                        border-color: exp-close-ta.has-hover ? #94a3b8 : #cbd5e1;
-                        background: exp-close-ta.pressed ? #e2e8f0 : (exp-close-ta.has-hover ? #f1f5f9 : #ffffff);
-
-                        CloseIcon {
-                            x: (parent.width - self.width) / 2;
-                            y: (parent.height - self.height) / 2;
-                            icon-color: #334155;
-                        }
-
-                        exp-close-ta := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { root.export-modal-open = false; }
-                        }
-                    }
-                }
-
-                Rectangle { height: 1px; background: #e2e8f0; }
-
-                VerticalLayout {
-                    spacing: 10px;
-                    alignment: start;
-                    vertical-stretch: 1;
-
-                    Text {
-                        text: "Laissez les champs d'en-tête vides pour conserver les pointillés officiels.";
-                        font-size: 11px;
-                        color: #64748b;
-                    }
-
-                    HorizontalLayout {
-                        spacing: 12px;
-                        VerticalLayout {
-                            spacing: 4px;
-                            alignment: start;
-                            horizontal-stretch: 1;
-                            Text { text: "Titre du document"; font-size: 11px; font-weight: 600; color: #475569; }
-                            InputField { text <=> root.exp-titre; placeholder-text: "Liste Globale"; }
-                        }
-                        VerticalLayout {
-                            spacing: 4px;
-                            alignment: start;
-                            horizontal-stretch: 1;
-                            Text { text: "Direction Régionale du Trésor à"; font-size: 11px; font-weight: 600; color: #475569; }
-                            InputField { text <=> root.exp-drt; placeholder-text: "Ex: Alger (optionnel)"; }
-                        }
-                    }
-
-                    HorizontalLayout {
-                        spacing: 12px;
-                        VerticalLayout {
-                            spacing: 4px;
-                            alignment: start;
-                            horizontal-stretch: 1;
-                            Text { text: "Poste Comptable"; font-size: 11px; font-weight: 600; color: #475569; }
-                            InputField { text <=> root.exp-poste; placeholder-text: "Optionnel"; }
-                        }
-                        VerticalLayout {
-                            spacing: 4px;
-                            alignment: start;
-                            horizontal-stretch: 1;
-                            Text { text: "Ordonnateur"; font-size: 11px; font-weight: 600; color: #475569; }
-                            InputField { text <=> root.exp-ordonnateur; placeholder-text: "Optionnel"; }
-                        }
-                    }
-
-                    // Options (pills cliquables)
-                    HorizontalLayout {
-                        spacing: 10px;
-                        padding-top: 4px;
-
-                        FilterChip {
-                            label: root.exp-include-totals ? "✓ Ligne TOTAL incluse" : "Ligne TOTAL masquée";
-                            active: root.exp-include-totals;
-                            clicked => { root.exp-include-totals = !root.exp-include-totals; }
-                        }
-                        FilterChip {
-                            label: root.exp-include-obs ? "✓ Anomalies dans Observation" : "Colonne Observation vide";
-                            active: root.exp-include-obs;
-                            clicked => { root.exp-include-obs = !root.exp-include-obs; }
-                        }
-                    }
-                }
-
-                Rectangle { height: 1px; background: #e2e8f0; }
-
-                HorizontalLayout {
-                    alignment: space-between;
-                    spacing: 8px;
-
-                    AppButton {
-                        text: "Anomalies CSV";
-                        clicked => { root.export-report(); }
-                    }
-
-                    HorizontalLayout {
-                        spacing: 8px;
-                        AppButton {
-                            text: "Excel (.xlsx)";
-                            clicked => { root.export-excel(); }
-                        }
-                        AppButton {
-                            text: "Exporter PDF";
-                            primary: true;
-                            clicked => { root.export-pdf(); }
-                        }
-                    }
-                }
-            }
-        }
+        close => { root.export-modal-open = false; }
+        export-report => { root.export-report(); }
+        export-excel => { root.export-excel(); }
+        export-pdf => { root.export-pdf(); }
     }
 }

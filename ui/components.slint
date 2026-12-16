@@ -1,0 +1,231 @@
+import { Palette } from "theme.slint";
+
+export component CloseIcon inherits Path {
+    in property <color> icon-color: Palette.text-secondary;
+    width: 12px;
+    height: 12px;
+    viewbox-x: 0;
+    viewbox-y: 0;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    stroke: root.icon-color;
+    stroke-width: 2.5px;
+    fill: transparent;
+    commands: "M 18 6 L 6 18 M 6 6 L 18 18";
+}
+
+export component AppButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary: false;
+    in property <bool> danger: false;
+    in property <bool> dark-surface: false;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    height: 32px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: !root.enabled
+        ? (root.dark-surface ? Palette.bg-dark-hover : Palette.border)
+        : (root.primary ? Palette.primary : (root.danger ? Palette.danger : (root.dark-surface ? Palette.border-dark : Palette.border-strong)));
+    background: !root.enabled
+        ? (root.dark-surface ? Palette.bg-dark-btn : Palette.bg-app)
+        : (root.primary
+            ? (ta.pressed ? Palette.primary-pressed : (ta.has-hover ? Palette.primary-hover : Palette.primary))
+            : (root.danger
+                ? (ta.pressed ? Palette.danger-pressed : (ta.has-hover ? Palette.danger-hover : Palette.danger))
+                : (root.dark-surface
+                    ? (ta.pressed ? Palette.bg-dark-hover : (ta.has-hover ? Palette.bg-dark-hover : Palette.bg-dark-btn))
+                    : (ta.pressed ? Palette.border : (ta.has-hover ? Palette.bg-subtle : Palette.bg-surface)))));
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        alignment: center;
+        Text {
+            text: root.text;
+            font-size: 12px;
+            font-weight: 600;
+            color: !root.enabled
+                ? Palette.text-placeholder
+                : ((root.primary || root.danger || root.dark-surface) ? Palette.text-on-dark : Palette.text-primary);
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component InputField inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder-text: "";
+    in property <bool> monospace: false;
+    in property <length> font-size: 13px;
+    property <length> scroll-x: 0px;
+    callback edited(string);
+
+    height: 34px;
+    min-width: 0px;
+    background: Palette.bg-surface;
+    border-radius: 6px;
+    border-width: 1.5px;
+    border-color: ti.has-focus ? Palette.primary : Palette.border-strong;
+    clip: true;
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+
+        clip-box := Rectangle {
+            clip: true;
+            min-width: 0px;
+            horizontal-stretch: 1;
+
+            if root.text == "" && root.placeholder-text != "" : Text {
+                text: root.placeholder-text;
+                color: Palette.text-placeholder;
+                font-size: 12px;
+                vertical-alignment: center;
+                x: 0px;
+                width: parent.width;
+                height: parent.height;
+                overflow: elide;
+            }
+
+            ti := TextInput {
+                x: root.scroll-x;
+                text <=> root.text;
+                color: Palette.text-primary;
+                font-family: root.monospace ? Palette.font-mono : "";
+                font-size: root.font-size;
+                single-line: true;
+                vertical-alignment: center;
+                selection-background-color: #bfdbfe;
+                selection-foreground-color: Palette.text-primary;
+                width: max(parent.width, self.preferred-width + 12px);
+                height: parent.height;
+                edited => {
+                    if (self.preferred-width <= clip-box.width) {
+                        root.scroll-x = 0px;
+                    }
+                    root.edited(self.text);
+                }
+                cursor-position-changed(cursor-pos) => {
+                    if (cursor-pos.x + root.scroll-x > clip-box.width - 6px) {
+                        root.scroll-x = -(cursor-pos.x - clip-box.width + 10px);
+                    } else if (cursor-pos.x + root.scroll-x < 0px) {
+                        root.scroll-x = -cursor-pos.x;
+                    }
+                    if (root.scroll-x > 0px) {
+                        root.scroll-x = 0px;
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component MultilineInputField inherits Rectangle {
+    in-out property <string> text;
+    in property <bool> has-error: false;
+    in property <length> font-size: 12px;
+    callback edited(string);
+
+    height: 66px;
+    min-width: 0px;
+    background: root.has-error ? Palette.danger-bg : Palette.bg-surface;
+    border-radius: 6px;
+    border-width: 1.5px;
+    border-color: root.has-error ? Palette.danger : (ti.has-focus ? Palette.primary : Palette.border-strong);
+    clip: true;
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        padding-top: 6px;
+        padding-bottom: 6px;
+
+        ti := TextInput {
+            text <=> root.text;
+            color: Palette.text-primary;
+            font-family: Palette.font-mono;
+            font-size: root.font-size;
+            single-line: false;
+            wrap: char-wrap;
+            selection-background-color: #bfdbfe;
+            selection-foreground-color: Palette.text-primary;
+            horizontal-stretch: 1;
+            edited => { root.edited(self.text); }
+        }
+    }
+}
+
+export component KpiCard inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <color> accent: Palette.bg-dark-btn;
+
+    background: Palette.bg-surface;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Palette.border;
+    height: 58px;
+
+    VerticalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        padding-top: 8px;
+        padding-bottom: 8px;
+        spacing: 2px;
+
+        Text {
+            text: root.label;
+            color: Palette.text-subtle;
+            font-size: 11px;
+            font-weight: 600;
+        }
+        Text {
+            text: root.value;
+            color: root.accent;
+            font-size: 16px;
+            font-weight: 700;
+            overflow: elide;
+        }
+    }
+}
+
+export component FilterChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> active;
+    in property <bool> dark-surface: false;
+    callback clicked();
+
+    height: 32px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: root.active ? Palette.primary : (root.dark-surface ? Palette.border-dark : Palette.border-strong);
+    background: root.active ? Palette.primary : (root.dark-surface ? Palette.bg-dark-btn : Palette.bg-surface);
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        alignment: center;
+        Text {
+            text: root.label;
+            color: root.active ? Palette.text-on-dark : (root.dark-surface ? Palette.border : Palette.text-secondary);
+            font-size: 12px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}

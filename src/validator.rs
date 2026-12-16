@@ -1,6 +1,27 @@
 use std::collections::HashMap;
+use std::fmt::Write as _;
 
 pub const EXPECTED_LINE_LEN: usize = 87;
+
+pub const PREFIX_START: usize = 0;
+pub const PREFIX_END: usize = 1;
+pub const RIP_START: usize = 1;
+pub const RIP_END: usize = 21;
+pub const M1_START: usize = 21;
+pub const M1_END: usize = 34;
+pub const M2_START: usize = 34;
+pub const M2_END: usize = 47;
+pub const NSS_START: usize = 47;
+pub const NSS_END: usize = 59;
+pub const NOM_START: usize = 59;
+pub const NOM_END: usize = 86;
+pub const STATUT_START: usize = 86;
+pub const STATUT_END: usize = 87;
+
+pub const RIP_LEN: usize = RIP_END - RIP_START;
+pub const MONTANT_LEN: usize = M1_END - M1_START;
+pub const NSS_LEN: usize = NSS_END - NSS_START;
+pub const NOM_LEN: usize = NOM_END - NOM_START;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Severity {
@@ -21,8 +42,6 @@ pub struct ParsedLine {
     pub line_number: usize,
     pub raw: String,
     pub char_len: usize,
-    #[allow(dead_code)]
-    pub prefix: String,
     pub rip: String,
     pub montant1_raw: String,
     pub montant2_raw: String,
@@ -33,6 +52,8 @@ pub struct ParsedLine {
     pub statut: String,
     pub issues: Vec<Issue>,
     pub severity: Severity,
+    /// Texte pré-normalisé en minuscules pour accélérer la recherche instantanée.
+    pub search_haystack: String,
 }
 
 #[derive(Debug, Clone)]
@@ -59,6 +80,14 @@ fn slice_chars(chars: &[char], start: usize, end: usize) -> String {
     }
     let clamped_end = end.min(chars.len());
     chars[start..clamped_end].iter().collect()
+}
+
+fn slice_ascii(s: &str, start: usize, end: usize) -> String {
+    if start >= s.len() {
+        return String::new();
+    }
+    let clamped_end = end.min(s.len());
+    s[start..clamped_end].to_string()
 }
 
 /// Calcule la clé RIP Algérie Poste (2 chiffres) à partir des 10 chiffres du compte CCP.
@@ -91,20 +120,38 @@ pub fn compute_cnas_nss_key(corps_10: &str) -> Option<String> {
     Some(format!("{cle:02}"))
 }
 
-/// Formate un montant en centimes en chaîne lisible (ex: 8754448 -> "87 544,48").
+/// Formate un montant en centimes en chaîne lisible (ex: 8754448 -> "87 544,48")
+/// avec une seule allocation de `String`.
 pub fn format_centimes(centimes: u64) -> String {
-    let dinars = centimes / 100;
+    let mut dinars = centimes / 100;
     let cents = centimes % 100;
-    let s = dinars.to_string();
-    let mut grouped = String::with_capacity(s.len() + s.len() / 3);
-    for (idx, ch) in s.chars().rev().enumerate() {
-        if idx > 0 && idx % 3 == 0 {
-            grouped.push(' ');
+
+    // u64::MAX / 100 a au plus 18 chiffres
+    let mut digits = [0u8; 20];
+    let mut len = 0usize;
+    if dinars == 0 {
+        digits[0] = b'0';
+        len = 1;
+    } else {
+        while dinars > 0 {
+            digits[len] = b'0' + (dinars % 10) as u8;
+            dinars /= 10;
+            len += 1;
         }
-        grouped.push(ch);
     }
-    let int_part: String = grouped.chars().rev().collect();
-    format!("{int_part},{cents:02}")
+
+    let spaces = (len.saturating_sub(1)) / 3;
+    let mut out = String::with_capacity(len + spaces + 3);
+    for i in (0..len).rev() {
+        out.push(digits[i] as char);
+        if i > 0 && i % 3 == 0 {
+            out.push(' ');
+        }
+    }{
+                'A'
+            }
+    let _ = write!(out, ",{cents:02}");
+    out
 }
 
 /// Normalise un nom/prénom en MAJUSCULES ASCII sans accents ni espaces superflus.
@@ -142,6 +189,66 @@ pub fn normalize_name_ascii(input: &str) -> String {
     out.trim().to_string()
 }
 
+/// Valide les champs saisis dans l'éditeur avant de reconstruire une ligne de 87 caractères.
+pub fn validate_editor_fields(
+    rip: &str,
+    montant1: &str,
+    montant2: &str,
+    nss: &str,
+    nom: &str,
+    statut: &str,
+) -> Result<(), String> {
+    let rip_t = rip.trim();
+    let rip_len = rip_t.chars().count();
+    if rip_len != RIP_LEN || !rip_t.chars().all(|c| c.is_ascii_digit()) {
+        return Err(format!(
+            "Erreur CCP/RIP : le numéro doit contenir exactement {RIP_LEN} chiffres (actuellement {rip_len})."
+        ));
+    }
+
+    let m1_t = montant1.trim();
+    if m1_t.is_empty() || m1_t.len() > MONTANT_LEN || !m1_t.chars().all(|c| c.is_ascii_digit()) {
+        return Err(format!(
+            "Erreur Net à payer : saisissez entre 1 et {MONTANT_LEN} chiffres sans virgule ni espace (actuellement '{m1_t}')."
+        ));
+    }
+
+    let m2_t = montant2.trim();
+    if m2_t.is_empty() || m2_t.len() > MONTANT_LEN || !m2_t.chars().all(|c| c.is_ascii_digit()) {
+        return Err(format!(
+            "Erreur Prime rend. : saisissez entre 1 et {MONTANT_LEN} chiffres sans virgule ni espace (actuellement '{m2_t}')."
+        ));
+    }
+
+    let nss_t = nss.trim();
+    let nss_len = nss_t.chars().count();
+    if nss_len != NSS_LEN || !nss_t.chars().all(|c| c.is_ascii_digit()) {
+        return Err(format!(
+            "Erreur NSS/CNAS : le numéro doit contenir exactement {NSS_LEN} chiffres (actuellement {nss_len})."
+        ));
+    }
+
+    let statut_t = statut.trim();
+    if !matches!(statut_t, "P" | "D" | "I" | "p" | "d" | "i") {
+        return Err(format!(
+            "Erreur Statut : attendu P, D ou I (actuellement '{statut_t}')."
+        ));
+    }
+
+    let nom_t = nom.trim();
+    let nom_len = nom_t.chars().count();
+    if nom_len == 0 {
+        return Err("Erreur Nom & Prénom : le champ ne peut pas être vide.".to_string());
+    }
+    if nom_len > NOM_LEN {
+        return Err(format!(
+            "Erreur Nom & Prénom : maximum {NOM_LEN} caractères (actuellement {nom_len})."
+        ));
+    }
+
+    Ok(())
+}
+
 /// Construit une ligne exacte de 87 caractères à partir des champs saisis.
 pub fn build_fixed_line(
     rip: &str,
@@ -151,13 +258,13 @@ pub fn build_fixed_line(
     nom: &str,
     statut: &str,
 ) -> String {
-    let rip_clean = pad_or_trim_digits(rip, 20);
-    let m1_clean = pad_or_trim_digits(montant1, 13);
-    let m2_clean = pad_or_trim_digits(montant2, 13);
-    let nss_clean = pad_or_trim_digits(nss, 12);
+    let rip_clean = pad_or_trim_digits(rip, RIP_LEN);
+    let m1_clean = pad_or_trim_digits(montant1, MONTANT_LEN);
+    let m2_clean = pad_or_trim_digits(montant2, MONTANT_LEN);
+    let nss_clean = pad_or_trim_digits(nss, NSS_LEN);
 
-    let mut nom_chars: Vec<char> = nom.chars().take(27).collect();
-    while nom_chars.len() < 27 {
+    let mut nom_chars: Vec<char> = nom.chars().take(NOM_LEN).collect();
+    while nom_chars.len() < NOM_LEN {
         nom_chars.push(' ');
     }
     let nom_padded: String = nom_chars.into_iter().collect();
@@ -194,7 +301,7 @@ pub fn auto_fix_line(
 ) -> String {
     let mut rip = line.rip.trim().to_string();
     if fix_rip_key
-        && rip.len() == 20
+        && rip.len() == RIP_LEN
         && rip.starts_with("00799999")
         && rip.chars().all(|c| c.is_ascii_digit())
     {
@@ -205,7 +312,11 @@ pub fn auto_fix_line(
     }
 
     let mut nss = line.nss.trim().to_string();
-    if fix_nss_key && nss.len() == 12 && nss.chars().all(|c| c.is_ascii_digit()) && nss != "000000000000" {
+    if fix_nss_key
+        && nss.len() == NSS_LEN
+        && nss.chars().all(|c| c.is_ascii_digit())
+        && nss != "000000000000"
+    {
         if let Some(expected) = compute_cnas_nss_key(&nss[0..10]) {
             nss = format!("{}{expected}", &nss[0..10]);
         }
@@ -241,121 +352,123 @@ pub fn fix_raw_line_length(raw: &str) -> String {
     if trimmed_end.chars().count() == EXPECTED_LINE_LEN {
         return trimmed_end.to_string();
     }
-    let res = parse_and_validate(&[cleaned]);
-    if let Some(line) = res.lines.first() {
-        auto_fix_line(line, false, false, false)
-    } else {
-        build_fixed_line("00799999000000000000", "0", "0", "000000000000", "", "P")
-    }
+    let line = parse_single_line(1, &cleaned);
+    auto_fix_line(&line, false, false, false)
 }
 
-pub fn parse_and_validate(raw_lines: &[String]) -> ValidationResult {
-    let mut parsed_lines = Vec::with_capacity(raw_lines.len());
-    let mut rip_occurrences: HashMap<String, Vec<usize>> = HashMap::new();
-    let mut nss_occurrences: HashMap<String, Vec<usize>> = HashMap::new();
-
-    for (idx, raw) in raw_lines.iter().enumerate() {
-        let line_number = idx + 1;
-        let clean_raw = raw.trim_end_matches(['\r', '\n']).to_string();
-        let chars: Vec<char> = clean_raw.chars().collect();
-        let char_len = chars.len();
-
-        let prefix = slice_chars(&chars, 0, 1);
-        let rip = slice_chars(&chars, 1, 21);
-        let montant1_raw = slice_chars(&chars, 21, 34);
-        let montant2_raw = slice_chars(&chars, 34, 47);
-        let nss = slice_chars(&chars, 47, 59);
-        let nom_raw = slice_chars(&chars, 59, 86);
-        let statut = slice_chars(&chars, 86, 87);
-
-        let mut issues = Vec::new();
-
-        // 1. Longueur de ligne (y compris espaces vides en fin de ligne)
-        if char_len == 0 {
-            issues.push(Issue {
-                severity: Severity::Error,
-                field: "Ligne",
-                message: "Ligne vide".to_string(),
-            });
-        } else if char_len != EXPECTED_LINE_LEN {
-            let trailing_spaces = clean_raw.len() - clean_raw.trim_end_matches(' ').len();
-            let msg = if char_len > EXPECTED_LINE_LEN && trailing_spaces > 0 {
-                format!(
-                    "Longueur incorrecte : {char_len} caractères (attendu : {EXPECTED_LINE_LEN}) — {trailing_spaces} espace(s) vide(s) en trop en fin de ligne"
-                )
-            } else {
-                format!(
-                    "Longueur incorrecte : {char_len} caractères (attendu : {EXPECTED_LINE_LEN})"
-                )
-            };
-            issues.push(Issue {
-                severity: Severity::Error,
-                field: "Longueur",
-                message: msg,
-            });
-        }
-
-        // 2. Préfixe '*'
-        if prefix != "*" {
-            issues.push(Issue {
-                severity: Severity::Error,
-                field: "Préfixe",
-                message: format!("Doit commencer par '*' (trouvé : '{}')", prefix),
-            });
-        }
-
-        // 3. RIP (20 chiffres + clé Algérie Poste)
-        if rip.len() != 20 || !rip.chars().all(|c| c.is_ascii_digit()) {
-            issues.push(Issue {
-                severity: Severity::Error,
-                field: "RIP",
-                message: format!("RIP invalide (doit contenir exactement 20 chiffres) : '{rip}'"),
-            });
+/// Parse et valide une seule ligne sans allocations globales (doublons).
+fn parse_single_line(line_number: usize, raw: &str) -> ParsedLine {
+    let clean_raw = raw.trim_end_matches(['\r', '\n']).to_string();
+    // Chemin rapide ASCII sans allocation de Vec<char>
+    let (char_len, prefix, rip, montant1_raw, montant2_raw, nss, nom_raw, statut) =
+        if clean_raw.is_ascii() {
+            (
+                clean_raw.len(),
+                slice_ascii(&clean_raw, PREFIX_START, PREFIX_END),
+                slice_ascii(&clean_raw, RIP_START, RIP_END),
+                slice_ascii(&clean_raw, M1_START, M1_END),
+                slice_ascii(&clean_raw, M2_START, M2_END),
+                slice_ascii(&clean_raw, NSS_START, NSS_END),
+                slice_ascii(&clean_raw, NOM_START, NOM_END),
+                slice_ascii(&clean_raw, STATUT_START, STATUT_END),
+            )
         } else {
-            rip_occurrences
-                .entry(rip.clone())
-                .or_default()
-                .push(line_number);
+            let chars: Vec<char> = clean_raw.chars().collect();
+            (
+                chars.len(),
+                slice_chars(&chars, PREFIX_START, PREFIX_END),
+                slice_chars(&chars, RIP_START, RIP_END),
+                slice_chars(&chars, M1_START, M1_END),
+                slice_chars(&chars, M2_START, M2_END),
+                slice_chars(&chars, NSS_START, NSS_END),
+                slice_chars(&chars, NOM_START, NOM_END),
+                slice_chars(&chars, STATUT_START, STATUT_END),
+            )
+        };
 
-            if rip.starts_with("00799999") {
-                let ccp_res = rip[8..18].parse::<u64>();
-                let key_res = rip[18..20].parse::<u64>();
-                if let (Ok(ccp), Ok(key)) = (ccp_res, key_res) {
-                    if ccp == 0 {
-                        issues.push(Issue {
-                            severity: Severity::Error,
-                            field: "RIP",
-                            message: "Numéro de compte CCP nul (0000000000)".to_string(),
-                        });
-                    } else {
-                        let expected_key = compute_algerie_poste_rip_key(ccp);
-                        if key != expected_key {
-                            issues.push(Issue {
-                                severity: Severity::Error,
-                                field: "RIP",
-                                message: format!(
-                                    "Clé RIP Algérie Poste invalide : trouvé {key:02}, attendu {expected_key:02}"
-                                ),
-                            });
-                        }
-                    }
-                }
-            } else {
+    let mut issues = Vec::new();
+
+    // 1. Longueur de ligne (y compris espaces vides en fin de ligne)
+    if char_len == 0 {
+        issues.push(Issue {
+            severity: Severity::Error,
+            field: "Ligne",
+            message: "Ligne vide".to_string(),
+        });
+    } else if char_len != EXPECTED_LINE_LEN {
+        let trailing_spaces = clean_raw.chars().rev().take_while(|&c| c == ' ').count();
+        let msg = if char_len > EXPECTED_LINE_LEN && trailing_spaces > 0 {
+            format!(
+                "Longueur incorrecte : {char_len} caractères (attendu : {EXPECTED_LINE_LEN}) — {trailing_spaces} espace(s) vide(s) en trop en fin de ligne"
+            )
+        } else {
+            format!(
+                "Longueur incorrecte : {char_len} caractères (attendu : {EXPECTED_LINE_LEN})"
+            )
+        };
+        issues.push(Issue {
+            severity: Severity::Error,
+            field: "Longueur",
+            message: msg,
+        });
+    }
+
+    // 2. Préfixe '*'
+    if prefix != "*" {
+        issues.push(Issue {
+            severity: Severity::Error,
+            field: "Préfixe",
+            message: format!("Doit commencer par '*' (trouvé : '{prefix}')"),
+        });
+    }
+
+    // 3. RIP (20 chiffres + clé Algérie Poste)
+    if rip.len() != RIP_LEN || !rip.chars().all(|c| c.is_ascii_digit()) {
+        issues.push(Issue {
+            severity: Severity::Error,
+            field: "RIP",
+            message: format!(
+                "RIP invalide (doit contenir exactement {RIP_LEN} chiffres) : '{rip}'"
+            ),
+        });
+    } else if rip.starts_with("00799999") {
+        let ccp_res = rip[8..18].parse::<u64>();
+        let key_res = rip[18..20].parse::<u64>();
+        if let (Ok(ccp), Ok(key)) = (ccp_res, key_res) {
+            if ccp == 0 {
                 issues.push(Issue {
-                    severity: Severity::Warning,
+                    severity: Severity::Error,
                     field: "RIP",
-                    message: format!(
-                        "Préfixe hors Algérie Poste ({}) : vérifiez qu'il s'agit bien d'un RIB bancaire",
-                        &rip[0..8]
-                    ),
+                    message: "Numéro de compte CCP nul (0000000000)".to_string(),
                 });
+            } else {
+                let expected_key = compute_algerie_poste_rip_key(ccp);
+                if key != expected_key {
+                    issues.push(Issue {
+                        severity: Severity::Error,
+                        field: "RIP",
+                        message: format!(
+                            "Clé RIP Algérie Poste invalide : trouvé {key:02}, attendu {expected_key:02}"
+                        ),
+                    });
+                }
             }
         }
+    } else {
+        issues.push(Issue {
+            severity: Severity::Warning,
+            field: "RIP",
+            message: format!(
+                "Préfixe hors Algérie Poste ({}) : vérifiez qu'il s'agit bien d'un RIB ba
+                    ncaire",
+                &rip[0..8]
+            ),
+        });
+    }
 
-        // 4. Net à payer (Montant 1 - 13 chiffres)
-        let montant1_centimes = if montant1_raw.len() == 13
-            && montant1_raw.chars().all(|c| c.is_ascii_digit())
-        {
+    // 4. Net à payer (Montant 1 - 13 chiffres)
+    let montant1_centimes =
+        if montant1_raw.len() == MONTANT_LEN && montant1_raw.chars().all(|c| c.is_ascii_digit()) {
             match montant1_raw.parse::<u64>() {
                 Ok(val) => {
                     if val == 0 {
@@ -381,16 +494,15 @@ pub fn parse_and_validate(raw_lines: &[String]) -> ValidationResult {
                 severity: Severity::Error,
                 field: "Net à payer",
                 message: format!(
-                    "Net à payer invalide (13 chiffres requis) : '{montant1_raw}'"
+                    "Net à payer invalide ({MONTANT_LEN} chiffres requis) : '{montant1_raw}'"
                 ),
             });
             None
         };
 
-        // 5. Prime de rendement (Montant 2 - 13 chiffres)
-        let montant2_centimes = if montant2_raw.len() == 13
-            && montant2_raw.chars().all(|c| c.is_ascii_digit())
-        {
+    // 5. Prime de rendement (Montant 2 - 13 chiffres)
+    let montant2_centimes =
+        if montant2_raw.len() == MONTANT_LEN && montant2_raw.chars().all(|c| c.is_ascii_digit()) {
             match montant2_raw.parse::<u64>() {
                 Ok(val) => Some(val),
                 Err(_) => {
@@ -407,148 +519,192 @@ pub fn parse_and_validate(raw_lines: &[String]) -> ValidationResult {
                 severity: Severity::Error,
                 field: "Prime rend.",
                 message: format!(
-                    "Prime de rendement invalide (13 chiffres requis) : '{montant2_raw}'"
+                    "Prime de rendement invalide ({MONTANT_LEN} chiffres requis) : '{montant2_raw}'"
                 ),
             });
             None
         };
 
-        // 6. NSS / CNAS (strictement 12 chiffres + vérification de la clé)
-        if nss.len() != 12 || !nss.chars().all(|c| c.is_ascii_digit()) {
-            issues.push(Issue {
-                severity: Severity::Error,
-                field: "NSS",
-                message: format!(
-                    "NSS/CNAS invalide (doit contenir strictement 12 chiffres) : '{nss}'"
-                ),
-            });
-        } else if nss == "000000000000" {
-            issues.push(Issue {
-                severity: Severity::Error,
-                field: "NSS",
-                message: "NSS/CNAS nul (000000000000)".to_string(),
-            });
-        } else {
-            let corps = &nss[0..10];
-            let cle_donnee = &nss[10..12];
-            match compute_cnas_nss_key(corps) {
-                Some(cle_attendue) => {
-                    if cle_donnee != cle_attendue {
-                        issues.push(Issue {
-                            severity: Severity::Error,
-                            field: "NSS",
-                            message: format!(
-                                "Clé NSS/CNAS invalide : trouvé {cle_donnee}, attendu {cle_attendue}"
-                            ),
-                        });
-                    }
-                }
-                None => {
+    // 6. NSS / CNAS (strictement 12 chiffres + vérification de la clé)
+    if nss.len() != NSS_LEN || !nss.chars().all(|c| c.is_ascii_digit()) {
+        issues.push(Issue {
+            severity: Severity::Error,
+            field: "NSS",
+            message: format!(
+                "NSS/CNAS invalide (doit contenir strictement {NSS_LEN} chiffres) : '{nss}'"
+            ),
+        });
+    } else if nss == "000000000000" {
+        issues.push(Issue {
+            severity: Severity::Error,
+            field: "NSS",
+            message: "NSS/CNAS nul (000000000000)".to_string(),
+        });
+    } else {
+        let corps = &nss[0..10];
+        let cle_donnee = &nss[10..12];
+        match compute_cnas_nss_key(corps) {
+            Some(cle_attendue) => {
+                if cle_donnee != cle_attendue {
                     issues.push(Issue {
                         severity: Severity::Error,
                         field: "NSS",
-                        message: "NSS/CNAS invalide : somme pondérée supérieure à 99".to_string(),
+                        message: format!(
+                            "Clé NSS/CNAS invalide : trouvé {cle_donnee}, attendu {cle_attendue}"
+                        ),
                     });
                 }
             }
+            None => {
+                issues.push(Issue {
+                    severity: Severity::Error,
+                    field: "NSS",
+                    message: "NSS/CNAS invalide : somme pondérée supérieure à 99".to_string(),
+                });
+            }
+        }
+    }
+
+    // 7. Nom & Prénom (27 caractères)
+    let nom_trimmed = nom_raw.trim();
+    if nom_trimmed.is_empty() {
+        issues.push(Issue {
+            severity: Severity::Error,
+            field: "Nom",
+            message: "Nom et prénom vides".to_string(),
+        });
+    } else {
+        if nom_raw.starts_with(' ') {
+            issues.push(Issue {
+                severity: Severity::Warning,
+                field: "Nom",
+                message: "Espace(s) en début de nom".to_string(),
+            });
+        }
+        if nom_trimmed.contains("  ") {
+            issues.push(Issue {
+                severity: Severity::Warning,
+                field: "Nom",
+                message: "Espaces multiples dans le nom".to_string(),
+            });
+        }
+        if nom_trimmed.chars().any(|c| c.is_lowercase()) {
+            issues.push(Issue {
+                severity: Severity::Warning,
+                field: "Nom",
+                message: "Contient des minuscules (normalisation MAJUSCULES recommandée)".to_string(),
+            });
+        }
+        if !nom_trimmed.is_ascii() {
+            issues.push(Issue {
+                severity: Severity::Error,
+                field: "Nom",
+                message: "Contient des accents ou caractères non-ASCII".to_string(),
+            });
+        } else if nom_trimmed
+            .chars()
+            .any(|c| !(c.is_ascii_alphanumeric() || c == ' ' || c == '-' || c == '\''))
+        {
+            issues.push(Issue {
+                severity: Severity::Warning,
+                field: "Nom",
+                message: "Contient des caractères spéciaux inhabituels".to_string(),
+            });
+        }
+    }
+
+    // 8. Code Statut (pos 87 : P = Permanent, D = Déterminé, I = Indéterminé)
+    if statut.is_empty() {
+        issues.push(Issue {
+            severity: Severity::Error,
+            field: "Statut",
+            message: "Code statut manquant en position 87 (attendu : P, D ou I)".to_string(),
+        });
+    } else if matches!(statut.as_str(), "P" | "D" | "I") {
+        // Valide
+    } else if matches!(statut.as_str(), "p" | "d" | "i") {
+        issues.push(Issue {
+            severity: Severity::Warning,
+            field: "Statut",
+            message: format!(
+                "Code statut en minuscule : '{statut}' (attendu en majuscule : P, D ou I)"
+            ),
+        });
+    } else {
+        issues.push(Issue {
+            severity: Severity::Error,
+            field: "Statut",
+            message: format!(
+                "Code statut invalide : '{statut}' (attendu : P = Permanent, D = Déterminé, I = Indéterminé)"
+            ),
+        });
+    }
+
+    ParsedLine {
+        line_number,
+        raw: clean_raw,
+        char_len,
+        rip,
+        montant1_raw,
+        montant2_raw,
+        montant1_centimes,
+        montant2_centimes,
+        nss,
+        nom_raw,
+        statut,
+        issues,
+        severity: Severity::Ok,
+        search_haystack: String::new(),
+    }
+}
+
+fn build_search_haystack(line: &ParsedLine) -> String {
+    let mut s = String::with_capacity(128);
+    let _ = write!(
+        s,
+        "{}\0{}\0{}\0{}\0{}\0{}",
+        line.nom_raw.to_lowercase(),
+        line.rip,
+        line.nss,
+        line.montant1_raw,
+        line.montant2_raw,
+        line.line_number
+    );
+    for iss in &line.issues {
+        s.push('\0');
+        s.push_str(&iss.field.to_lowercase());
+        s.push(' ');
+        s.push_str(&iss.message.to_lowercase());
+    }
+    s
+}
+
+pub fn parse_and_validate(raw_lines: &[String]) -> ValidationResult {
+    let mut parsed_lines = Vec::with_capacity(raw_lines.len());
+    let mut rip_occurrences: HashMap<String, Vec<usize>> = HashMap::new();
+    let mut nss_occurrences: HashMap<String, Vec<usize>> = HashMap::new();
+
+    for (idx, raw) in raw_lines.iter().enumerate() {
+        let line_number = idx + 1;
+        let line = parse_single_line(line_number, raw);
+
+        if line.rip.len() == RIP_LEN && line.rip.chars().all(|c| c.is_ascii_digit()) {
+            rip_occurrences
+                .entry(line.rip.clone())
+                .or_default()
+                .push(line_number);
+        }
+        if line.nss.len() == NSS_LEN
+            && line.nss.chars().all(|c| c.is_ascii_digit())
+            && line.nss != "000000000000"
+        {
             nss_occurrences
-                .entry(nss.clone())
+                .entry(line.nss.clone())
                 .or_default()
                 .push(line_number);
         }
 
-        // 7. Nom & Prénom (27 caractères)
-        let nom_trimmed = nom_raw.trim();
-        if nom_trimmed.is_empty() {
-            issues.push(Issue {
-                severity: Severity::Error,
-                field: "Nom",
-                message: "Nom et prénom vides".to_string(),
-            });
-        } else {
-            if nom_raw.starts_with(' ') {
-                issues.push(Issue {
-                    severity: Severity::Warning,
-                    field: "Nom",
-                    message: "Espace(s) en début de nom".to_string(),
-                });
-            }
-            if nom_trimmed.contains("  ") {
-                issues.push(Issue {
-                    severity: Severity::Warning,
-                    field: "Nom",
-                    message: "Espaces multiples dans le nom".to_string(),
-                });
-            }
-            if nom_trimmed.chars().any(|c| c.is_lowercase()) {
-                issues.push(Issue {
-                    severity: Severity::Warning,
-                    field: "Nom",
-                    message: "Contient des minuscules (normalisation MAJUSCULES recommandée)"
-                        .to_string(),
-                });
-            }
-            if !nom_trimmed.is_ascii() {
-                issues.push(Issue {
-                    severity: Severity::Error,
-                    field: "Nom",
-                    message: "Contient des accents ou caractères non-ASCII".to_string(),
-                });
-            } else if nom_trimmed
-                .chars()
-                .any(|c| !(c.is_ascii_alphanumeric() || c == ' ' || c == '-' || c == '\''))
-            {
-                issues.push(Issue {
-                    severity: Severity::Warning,
-                    field: "Nom",
-                    message: "Contient des caractères spéciaux inhabituels".to_string(),
-                });
-            }
-        }
-
-        // 8. Code Statut (pos 87 : P = Permanent, D = Déterminé, I = Indéterminé)
-        if statut.is_empty() {
-            issues.push(Issue {
-                severity: Severity::Error,
-                field: "Statut",
-                message: "Code statut manquant en position 87 (attendu : P, D ou I)".to_string(),
-            });
-        } else if matches!(statut.as_str(), "P" | "D" | "I") {
-            // Valide
-        } else if matches!(statut.as_str(), "p" | "d" | "i") {
-            issues.push(Issue {
-                severity: Severity::Warning,
-                field: "Statut",
-                message: format!(
-                    "Code statut en minuscule : '{statut}' (attendu en majuscule : P, D ou I)"
-                ),
-            });
-        } else {
-            issues.push(Issue {
-                severity: Severity::Error,
-                field: "Statut",
-                message: format!(
-                    "Code statut invalide : '{statut}' (attendu : P = Permanent, D = Déterminé, I = Indéterminé)"
-                ),
-            });
-        }
-
-        parsed_lines.push(ParsedLine {
-            line_number,
-            raw: clean_raw,
-            char_len,
-            prefix,
-            rip,
-            montant1_raw,
-            montant2_raw,
-            montant1_centimes,
-            montant2_centimes,
-            nss,
-            nom_raw,
-            statut,
-            issues,
-            severity: Severity::Ok,
-        });
+        parsed_lines.push(line);
     }
 
     // 9. Contrôles globaux : doublons RIP et NSS
@@ -594,7 +750,7 @@ pub fn parse_and_validate(raw_lines: &[String]) -> ValidationResult {
         }
     }
 
-    // Calcul des sévérités finales et totaux
+    // Calcul des sévérités finales, totaux et index de recherche
     let mut ok_count = 0usize;
     let mut warning_count = 0usize;
     let mut error_count = 0usize;
@@ -612,6 +768,8 @@ pub fn parse_and_validate(raw_lines: &[String]) -> ValidationResult {
             }
         }
         item.severity = sev;
+        item.search_haystack = build_search_haystack(item);
+
         match sev {
             Severity::Ok => ok_count += 1,
             Severity::Warning => warning_count += 1,
@@ -642,9 +800,17 @@ pub fn parse_and_validate(raw_lines: &[String]) -> ValidationResult {
     }
 }
 
-/// Génère un rapport CSV (séparateur ';') des anomalies détectées.
+fn csv_escape_field(value: &str) -> String {
+    if value.contains([';', '"', '\r', '\n']) {
+        format!("\"{}\"", value.replace('"', "\"\""))
+    } else {
+        value.to_string()
+    }
+}
+
+/// Génère un rapport CSV (séparateur ';', BOM UTF-8 pour Excel) des anomalies détectées.
 pub fn generate_anomalies_csv(result: &ValidationResult) -> String {
-    let mut out = String::from("Ligne;Severite;RIP;NSS;Nom;Champ;Message\r\n");
+    let mut out = String::from("\u{feff}Ligne;Severite;RIP;NSS;Nom;Champ;Message\r\n");
     for line in &result.lines {
         for issue in &line.issues {
             let sev = match issue.severity {
@@ -652,11 +818,15 @@ pub fn generate_anomalies_csv(result: &ValidationResult) -> String {
                 Severity::Warning => "AVERTISSEMENT",
                 Severity::Ok => "OK",
             };
-            let nom = line.nom_raw.trim().replace(';', ",");
-            let msg = issue.message.replace(';', ",");
             out.push_str(&format!(
                 "{};{};{};{};{};{};{}\r\n",
-                line.line_number, sev, line.rip, line.nss, nom, issue.field, msg
+                line.line_number,
+                sev,
+                csv_escape_field(&line.rip),
+                csv_escape_field(&line.nss),
+                csv_escape_field(line.nom_raw.trim()),
+                csv_escape_field(issue.field),
+                csv_escape_field(&issue.message),
             ));
         }
     }
@@ -713,9 +883,12 @@ mod tests {
 
     #[test]
     fn test_format_centimes() {
-        assert_eq!(format_centimes(8754448), "87 544,48");
+        assert_eq!(format_centimes(0), "0,00");
         assert_eq!(format_centimes(50), "0,50");
+        assert_eq!(format_centimes(100), "1,00");
+        assert_eq!(format_centimes(8754448), "87 544,48");
         assert_eq!(format_centimes(123456789), "1 234 567,89");
+        assert_eq!(format_centimes(100000000000), "1 000 000 000,00");
     }
 
     #[test]
@@ -745,8 +918,9 @@ mod tests {
         assert_eq!(compute_cnas_nss_key("9400140151").as_deref(), Some("59"));
         assert_eq!(compute_cnas_nss_key("9312230014").as_deref(), Some("61"));
         assert_eq!(compute_cnas_nss_key("9318180012").as_deref(), Some("54"));
+        // Somme pondérée > 99 -> None
+        assert_eq!(compute_cnas_nss_key("9999999999"), None);
 
-        // Clé erronée détectée
         let bad_key = "*0079999900197179234400000087544480000003768645951728004899SOUADEK SARRA              P".to_string();
         let res = parse_and_validate(&[bad_key]);
         assert_eq!(res.summary.error_count, 1);
@@ -755,7 +929,6 @@ mod tests {
             .iter()
             .any(|i| i.field == "NSS" && i.message.contains("attendu 39")));
 
-        // Caractère non numérique dans le NSS détecté
         let bad_char = "*0079999900197179234400000087544480000003768645951728004A39SOUADEK SARRA              P".to_string();
         let res2 = parse_and_validate(&[bad_char]);
         assert_eq!(res2.summary.error_count, 1);
@@ -771,5 +944,73 @@ mod tests {
         assert_eq!(fixed.chars().count(), 87);
         let res2 = parse_and_validate(&[fixed]);
         assert_eq!(res2.summary.ok_count, 1);
+    }
+
+    #[test]
+    fn test_non_algerie_poste_rib_warning_and_utf8_line() {
+        let rib_banque = "*0020001200123456789000000087544480000003768645951728004839SOUADEK SARRA              P".to_string();
+        let res = parse_and_validate(&[rib_banque]);
+        assert_eq!(res.summary.warning_count, 1);
+        assert_eq!(res.summary.error_count, 0);
+
+        let utf8_line = "*0079999900197179234400000087544480000003768645951728004839SOUADEK ÉLODIE             P".to_string();
+        let res2 = parse_and_validate(&[utf8_line]);
+        assert_eq!(res2.lines[0].char_len, 87);
+        assert_eq!(res2.summary.error_count, 1);
+        assert!(res2.lines[0].issues.iter().any(|i| i.field == "Nom"));
+    }
+
+    #[test]
+    fn test_validate_editor_fields() {
+        assert!(validate_editor_fields(
+            "00799999001971792344",
+            "8754448",
+            "3768645",
+            "951728004839",
+            "SOUADEK SARRA",
+            "P"
+        )
+        .is_ok());
+
+        assert!(validate_editor_fields(
+            "00799999001971792344",
+            "87544,48",
+            "0",
+            "951728004839",
+            "SOUADEK SARRA",
+            "P"
+        )
+        .is_err());
+
+        assert!(validate_editor_fields(
+            "00799999001971792344",
+            "100",
+            "0",
+            "12345",
+            "SOUADEK SARRA",
+            "P"
+        )
+        .is_err());
+
+        assert!(validate_editor_fields(
+            "00799999001971792344",
+            "100",
+            "0",
+            "951728004839",
+            "SOUADEK SARRA",
+            "X"
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn test_csv_escape_and_bom() {
+        assert_eq!(csv_escape_field("simple"), "simple");
+        assert_eq!(csv_escape_field("a;b\"c"), "\"a;b\"\"c\"");
+        let bad = "*0079999900197179239900000087544480000003768645951728004839SOUADEK;\"SARRA\"            P".to_string();
+        let res = parse_and_validate(&[bad]);
+        let csv = generate_anomalies_csv(&res);
+        assert!(csv.starts_with('\u{feff}'));
+        assert!(csv.contains("\"SOUADEK;\"\"SARRA\"\"\""));
     }
 }

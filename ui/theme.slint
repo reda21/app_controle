@@ -1,0 +1,103 @@
+export enum SeverityLevel {
+    ok,
+    warning,
+    error,
+}
+
+export enum FilterMode {
+    all,
+    anomalies,
+    errors,
+    warnings,
+    valid,
+}
+
+export enum EditField {
+    rip,
+    m1,
+    m2,
+    nss,
+    statut,
+    nom,
+}
+
+export enum ActiveTab {
+    controle,
+    history,
+}
+
+export struct RowItem {
+    line-index: int,
+    line-number: int,
+    severity: SeverityLevel,
+    modified: bool,
+    status-label: string,
+    rip: string,
+    montant1: string,
+    montant2: string,
+    nss: string,
+    nom: string,
+    issue-summary: string,
+    char-len: int,
+}
+
+export struct IssueItem {
+    severity: SeverityLevel,
+    field: string,
+    message: string,
+}
+
+export struct HistoryRow {
+    timestamp: string,
+    file-name: string,
+    file-path: string,
+    total-lines: int,
+    error-count: int,
+    warning-count: int,
+    total-m1: string,
+    total-m2: string,
+}
+
+export global Palette {
+    out property <color> bg-app: #f1f5f9;
+    out property <color> bg-surface: #ffffff;
+    out property <color> bg-subtle: #f8fafc;
+    out property <color> bg-navbar: #0f172a;
+    out property <color> bg-dark-btn: #1e293b;
+    out property <color> bg-dark-hover: #334155;
+    out property <color> bg-statusbar: #e2e8f0;
+
+    out property <color> border: #e2e8f0;
+    out property <color> border-strong: #cbd5e1;
+    out property <color> border-dark: #475569;
+
+    out property <color> text-primary: #0f172a;
+    out property <color> text-secondary: #334155;
+    out property <color> text-muted: #475569;
+    out property <color> text-subtle: #64748b;
+    out property <color> text-placeholder: #94a3b8;
+    out property <color> text-on-dark: #ffffff;
+
+    out property <color> primary: #2563eb;
+    out property <color> primary-hover: #3b82f6;
+    out property <color> primary-pressed: #1d4ed8;
+    out property <color> primary-soft: #dbeafe;
+
+    out property <color> danger: #dc2626;
+    out property <color> danger-hover: #ef4444;
+    out property <color> danger-pressed: #b91c1c;
+    out property <color> danger-soft: #fee2e2;
+    out property <color> danger-bg: #fef2f2;
+    out property <color> danger-text: #991b1b;
+
+    out property <color> warning: #d97706;
+    out property <color> warning-soft: #fef3c7;
+    out property <color> warning-bg: #fffbeb;
+    out property <color> warning-text: #b45309;
+
+    out property <color> success: #16a34a;
+    out property <color> success-soft: #dcfce7;
+    out property <color> success-text: #15803d;
+
+    out property <string> font-mono: "Consolas";
+}
