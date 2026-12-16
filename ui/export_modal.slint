@@ -16,7 +16,7 @@ export component ExportModal inherits Rectangle {
 
     width: 100%;
     height: 100%;
-    background: #0f172a99;
+    background: Palette.overlay;
 
     TouchArea {
         clicked => { root.close(); }
@@ -32,7 +32,7 @@ export component ExportModal inherits Rectangle {
         border-width: 1px;
         border-color: Palette.border-strong;
         drop-shadow-blur: 24px;
-        drop-shadow-color: #00000040;
+        drop-shadow-color: Palette.shadow;
         clip: true;
 
         TouchArea {}

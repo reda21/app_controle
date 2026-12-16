@@ -27,7 +27,7 @@ import { EditorPanel } from "editor_panel.slint";
 import { HistoryTab } from "history_tab.slint";
 import { ExportModal } from "export_modal.slint";
 
-export { ActiveTab, EditField, FilterMode, HistoryRow, IssueItem, RowItem, SeverityLevel }
+export { ActiveTab, EditField, FilterMode, HistoryRow, IssueItem, Palette, RowItem, SeverityLevel }
 
 export component AppWindow inherits Window {
     title: "App Contrôle — Vérification & Édition Rapide (.txt)";
@@ -48,6 +48,24 @@ export component AppWindow inherits Window {
     in-out property <bool> can-redo: false;
     in-out property <bool> is-fullscreen: false;
     callback toggle-fullscreen();
+    // Bascule clair/sombre ; Rust persiste le choix (settings.json)
+    callback theme-changed(bool);
+
+    // Infobulle des boutons à icône
+    in-out property <bool> tip-visible: false;
+    in-out property <string> tip-text: "";
+    in-out property <length> tip-x: 0px;
+    in-out property <length> tip-y: 0px;
+    public function toggle-theme() {
+        Palette.dark-mode = !Palette.dark-mode;
+        root.theme-changed(Palette.dark-mode);
+    }
+    public function show-tip(visible: bool, text: string, x: length, y: length) {
+        root.tip-visible = visible;
+        root.tip-text = text;
+        root.tip-x = x;
+        root.tip-y = y;
+    }
     in-out property <bool> auto-save-enabled: false;
     in-out property <string> status-message: "Ouvrez un fichier .txt pour lancer le contrôle instantané.";
 
@@ -197,7 +215,7 @@ export component AppWindow inherits Window {
                                 text: root.modified-count > 0
                                     ? root.current-file-name + " • " + root.modified-count + " ligne(s) modifiée(s)"
                                     : (root.current-file-name + (root.is-dirty ? " • modifié" : ""));
-                                color: root.modified-count > 0 || root.is-dirty ? #fbbf24 : Palette.text-placeholder;
+                                color: root.modified-count > 0 || root.is-dirty ? Palette.accent-amber : Palette.text-placeholder;
                                 font-size: 11px;
                                 font-weight: root.modified-count > 0 || root.is-dirty ? 600 : 400;
                                 overflow: elide;
@@ -248,6 +266,7 @@ export component AppWindow inherits Window {
                             dark-surface: true;
                             enabled: root.can-undo;
                             clicked => { root.undo(); }
+                            hover-changed(h) => { root.show-tip(h, "Annuler (Ctrl+Z)", self.absolute-position.x, self.absolute-position.y + self.height + 6px); }
                             UndoIcon {
                                 icon-color: root.can-undo ? Palette.text-on-dark : Palette.text-placeholder;
                             }
@@ -256,6 +275,7 @@ export component AppWindow inherits Window {
                             dark-surface: true;
                             enabled: root.can-redo;
                             clicked => { root.redo(); }
+                            hover-changed(h) => { root.show-tip(h, "Rétablir (Ctrl+Y)", self.absolute-position.x, self.absolute-position.y + self.height + 6px); }
                             RedoIcon {
                                 icon-color: root.can-redo ? Palette.text-on-dark : Palette.text-placeholder;
                             }
@@ -282,7 +302,7 @@ export component AppWindow inherits Window {
                             border-radius: 6px;
                             border-width: 1px;
                             border-color: root.auto-save-enabled ? Palette.success : Palette.border-dark;
-                            background: root.auto-save-enabled ? #14532d : Palette.bg-dark-btn;
+                            background: root.auto-save-enabled ? Palette.success-dark-bg : Palette.bg-dark-btn;
 
                             HorizontalLayout {
                                 padding-left: 10px;
@@ -296,12 +316,12 @@ export component AppWindow inherits Window {
                                         width: 8px;
                                         height: 8px;
                                         border-radius: 4px;
-                                        background: root.auto-save-enabled ? #4ade80 : Palette.text-placeholder;
+                                        background: root.auto-save-enabled ? Palette.success-bright : Palette.text-placeholder;
                                     }
                                 }
                                 Text {
                                     text: root.auto-save-enabled ? "Auto-save ON" : "Auto-save OFF";
-                                    color: root.auto-save-enabled ? #86efac : Palette.text-on-dark-muted;
+                                    color: root.auto-save-enabled ? Palette.success-light : Palette.text-on-dark-muted;
                                     font-size: 11px;
                                     font-weight: 700;
                                     vertical-alignment: center;
@@ -333,13 +353,15 @@ export component AppWindow inherits Window {
 
                         IconButton {
                             dark-surface: true;
-                            clicked => { Palette.dark-mode = !Palette.dark-mode; }
-                            if Palette.dark-mode : SunIcon { icon-color: #fbbf24; }
+                            clicked => { root.toggle-theme(); }
+                            hover-changed(h) => { root.show-tip(h, Palette.dark-mode ? "Passer au thème clair" : "Passer au thème sombre", self.absolute-position.x, self.absolute-position.y + self.height + 6px); }
+                            if Palette.dark-mode : SunIcon { icon-color: Palette.accent-amber; }
                             if !Palette.dark-mode : MoonIcon { icon-color: Palette.text-on-dark; }
                         }
                         IconButton {
                             dark-surface: true;
                             clicked => { root.toggle-fullscreen(); }
+                            hover-changed(h) => { root.show-tip(h, root.is-fullscreen ? "Quitter le plein écran" : "Plein écran", self.absolute-position.x, self.absolute-position.y + self.height + 6px); }
                             if root.is-fullscreen : MinimizeIcon { icon-color: Palette.text-on-dark; }
                             if !root.is-fullscreen : MaximizeIcon { icon-color: Palette.text-on-dark; }
                         }
@@ -356,9 +378,9 @@ export component AppWindow inherits Window {
                 HorizontalLayout {
                     spacing: 10px;
                     KpiCard { label: "TOTAL LIGNES"; value: root.total-lines; accent: Palette.text-primary; horizontal-stretch: 1; }
-                    KpiCard { label: "VALIDES"; value: root.ok-count; accent: Palette.success; horizontal-stretch: 1; }
-                    KpiCard { label: "AVERTISSEMENTS"; value: root.warning-count; accent: Palette.warning; horizontal-stretch: 1; }
-                    KpiCard { label: "ERREURS"; value: root.error-count; accent: Palette.danger; horizontal-stretch: 1; }
+                    KpiCard { label: "VALIDES"; value: root.ok-count; accent: Palette.success-text; horizontal-stretch: 1; }
+                    KpiCard { label: "AVERTISSEMENTS"; value: root.warning-count; accent: Palette.warning-text; horizontal-stretch: 1; }
+                    KpiCard { label: "ERREURS"; value: root.error-count; accent: Palette.danger-text; horizontal-stretch: 1; }
                     KpiCard { label: "TOTAL NET À PAYER"; value: root.total-m1; accent: Palette.primary-pressed; horizontal-stretch: 1.5; }
                     KpiCard { label: "TOTAL PRIME REND."; value: root.total-m2; accent: Palette.info-text; horizontal-stretch: 1.5; }
                 }
@@ -626,6 +648,25 @@ export component AppWindow inherits Window {
                     }
                 }
             }
+        }
+    }
+
+    // ===== INFOBULLE =====
+    if root.tip-visible : Rectangle {
+        x: min(root.tip-x, root.width - self.width - 8px);
+        y: root.tip-y;
+        width: tip-label.preferred-width + 18px;
+        height: 26px;
+        background: Palette.tooltip-bg;
+        border-radius: 5px;
+        border-width: 1px;
+        border-color: Palette.border-dark;
+        tip-label := Text {
+            text: root.tip-text;
+            color: Palette.text-on-dark;
+            font-size: 11px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
         }
     }
 

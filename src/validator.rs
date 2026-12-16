@@ -191,10 +191,8 @@ pub fn sanitize_montant_input(input: &str) -> String {
                     seen_sep = true;
                 }
             }
-            ' ' | '\u{00A0}' => {
-                if !seen_sep && !out.is_empty() && !out.ends_with(' ') {
-                    out.push(' ');
-                }
+            ' ' | '\u{00A0}' if !seen_sep && !out.is_empty() && !out.ends_with(' ') => {
+                out.push(' ');
             }
             _ => {}
         }
@@ -209,7 +207,7 @@ pub fn montant_centimes_digit_count(input: &str) -> usize {
     if cleaned.is_empty() {
         return 0;
     }
-    let (int_part, frac_part) = match cleaned.find(|c| c == '.' || c == ',') {
+    let (int_part, frac_part) = match cleaned.find(['.', ',']) {
         Some(pos) => (&cleaned[..pos], Some(&cleaned[pos + 1..])),
         None => (cleaned.as_str(), None),
     };
@@ -229,7 +227,9 @@ pub fn montant_centimes_digit_count(input: &str) -> usize {
 pub fn parse_montant_to_centimes(input: &str, field_label: &str) -> Result<u64, String> {
     let cleaned: String = input.chars().filter(|c| !c.is_whitespace()).collect();
     if cleaned.is_empty() {
-        return Err(format!("Erreur {field_label} : veuillez saisir un montant."));
+        return Err(format!(
+            "Erreur {field_label} : veuillez saisir un montant."
+        ));
     }
 
     let sep_count = cleaned.chars().filter(|&c| c == '.' || c == ',').count();
@@ -239,7 +239,7 @@ pub fn parse_montant_to_centimes(input: &str, field_label: &str) -> Result<u64, 
         ));
     }
 
-    let (int_part, frac_part) = match cleaned.find(|c| c == '.' || c == ',') {
+    let (int_part, frac_part) = match cleaned.find(['.', ',']) {
         Some(pos) => (&cleaned[..pos], &cleaned[pos + 1..]),
         None => (cleaned.as_str(), ""),
     };
@@ -253,7 +253,9 @@ pub fn parse_montant_to_centimes(input: &str, field_label: &str) -> Result<u64, 
     }
 
     if int_part.is_empty() && frac_part.is_empty() {
-        return Err(format!("Erreur {field_label} : veuillez saisir un montant."));
+        return Err(format!(
+            "Erreur {field_label} : veuillez saisir un montant."
+        ));
     }
 
     if frac_part.len() > 2 {
@@ -306,7 +308,9 @@ pub fn normalize_name_ascii(input: &str) -> String {
 
     for ch in input.trim().chars() {
         let mapped = match ch {
-            'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'À' | 'Á' | 'Â' | 'Ã' | 'Ä' | 'Å' => 'A',
+            'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'À' | 'Á' | 'Â' | 'Ã' | 'Ä' | 'Å' => {
+                'A'
+            }
             'ç' | 'Ç' => 'C',
             'è' | 'é' | 'ê' | 'ë' | 'È' | 'É' | 'Ê' | 'Ë' => 'E',
             'ì' | 'í' | 'î' | 'ï' | 'Ì' | 'Í' | 'Î' | 'Ï' => 'I',
@@ -536,9 +540,7 @@ fn parse_single_line(line_number: usize, raw: &str) -> ParsedLine {
                 "Longueur incorrecte : {char_len} caractères (attendu : {EXPECTED_LINE_LEN}) — {trailing_spaces} espace(s) vide(s) en trop en fin de ligne"
             )
         } else {
-            format!(
-                "Longueur incorrecte : {char_len} caractères (attendu : {EXPECTED_LINE_LEN})"
-            )
+            format!("Longueur incorrecte : {char_len} caractères (attendu : {EXPECTED_LINE_LEN})")
         };
         issues.push(Issue {
             severity: Severity::Error,
@@ -726,7 +728,8 @@ fn parse_single_line(line_number: usize, raw: &str) -> ParsedLine {
             issues.push(Issue {
                 severity: Severity::Warning,
                 field: "Nom",
-                message: "Contient des minuscules (normalisation MAJUSCULES recommandée)".to_string(),
+                message: "Contient des minuscules (normalisation MAJUSCULES recommandée)"
+                    .to_string(),
             });
         }
         if !nom_trimmed.is_ascii() {
@@ -972,6 +975,54 @@ mod tests {
     use super::*;
 
     #[test]
+    fn test_parse_montant_to_centimes_valid_and_invalid() {
+        assert_eq!(parse_montant_to_centimes("11 352.25", "Net"), Ok(1_135_225));
+        assert_eq!(parse_montant_to_centimes("11352,5", "Net"), Ok(1_135_250));
+        assert_eq!(parse_montant_to_centimes("11352", "Net"), Ok(1_135_200));
+        assert_eq!(
+            parse_montant_to_centimes("99999999999.99", "Net"),
+            Ok(9_999_999_999_999)
+        );
+        assert!(parse_montant_to_centimes("", "Net").is_err());
+        assert!(parse_montant_to_centimes("1.2.3", "Net").is_err());
+        assert!(parse_montant_to_centimes("12.345", "Net").is_err());
+        assert!(parse_montant_to_centimes("abc", "Net").is_err());
+        assert!(parse_montant_to_centimes("100000000000", "Net").is_err());
+    }
+
+    #[test]
+    fn test_sanitize_montant_input_limits() {
+        assert_eq!(sanitize_montant_input("12a3,4567"), "123.45");
+        assert_eq!(sanitize_montant_input("1,2,3"), "1.23");
+        assert_eq!(sanitize_montant_input("123456789012"), "12345678901");
+    }
+
+    #[test]
+    fn test_normalize_name_ascii() {
+        assert_eq!(
+            normalize_name_ascii("  Élodie-Anne  O'Brien "),
+            "ELODIE ANNE O BRIEN"
+        );
+        assert_eq!(normalize_name_ascii("François  Müller"), "FRANCOIS MULLER");
+    }
+
+    #[test]
+    fn test_fix_raw_line_length_always_87() {
+        let valid = "*0079999900197179234400000087544480000003768645951728004839SOUADEK SARRA              P";
+        assert_eq!(valid.chars().count(), EXPECTED_LINE_LEN);
+        assert_eq!(fix_raw_line_length(valid), valid);
+        // Espaces de fin superflus supprimés
+        assert_eq!(fix_raw_line_length(&format!("{valid}   ")), valid);
+        // Ligne trop courte : reconstruite à 87 caractères exactement
+        assert_eq!(
+            fix_raw_line_length("*0079999900197179234400")
+                .chars()
+                .count(),
+            EXPECTED_LINE_LEN
+        );
+    }
+
+    #[test]
     fn test_algerie_poste_rip_key() {
         assert_eq!(compute_algerie_poste_rip_key(19717923), 44);
         assert_eq!(compute_algerie_poste_rip_key(18580698), 35);
@@ -1071,7 +1122,7 @@ mod tests {
     #[test]
     fn test_trailing_spaces_detected_and_fixed() {
         let with_spaces = "*0079999900197179234400000087544480000003768645951728004839SOUADEK SARRA              P   ".to_string();
-        let res = parse_and_validate(&[with_spaces.clone()]);
+        let res = parse_and_validate(std::slice::from_ref(&with_spaces));
         assert_eq!(res.summary.error_count, 1);
         assert!(res.lines[0].issues[0].message.contains("espace(s) vide(s)"));
         let fixed = fix_raw_line_length(&with_spaces);
@@ -1106,9 +1157,21 @@ mod tests {
         )
         .is_ok());
 
+        // La virgule décimale est acceptée (87 544,48 DA) ...
         assert!(validate_editor_fields(
             "00799999001971792344",
             "87544,48",
+            "0",
+            "951728004839",
+            "SOUADEK SARRA",
+            "P"
+        )
+        .is_ok());
+
+        // ... mais pas deux séparateurs décimaux.
+        assert!(validate_editor_fields(
+            "00799999001971792344",
+            "87544,4,8",
             "0",
             "951728004839",
             "SOUADEK SARRA",

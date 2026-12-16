@@ -76,8 +76,10 @@ export global Palette {
     out property <color> text-primary: root.dark-mode ? #f1f5f9 : #0f172a;
     out property <color> text-secondary: root.dark-mode ? #cbd5e1 : #334155;
     out property <color> text-muted: root.dark-mode ? #94a3b8 : #475569;
-    out property <color> text-subtle: root.dark-mode ? #94a3b8 : #64748b;
+    out property <color> text-subtle: root.dark-mode ? #94a3b8 : #5b6b82;
     out property <color> text-placeholder: #94a3b8;
+    // Placeholder des champs : contraste >= 4,5:1 sur fond de champ
+    out property <color> input-placeholder: root.dark-mode ? #94a3b8 : #64748b;
     out property <color> text-on-dark: #ffffff;
     out property <color> text-on-dark-muted: #cbd5e1;
 
@@ -107,4 +109,15 @@ export global Palette {
     out property <color> success-text: root.dark-mode ? #4ade80 : #15803d;
 
     out property <string> font-mono: "Consolas";
+
+    // Couleurs d'accent réutilisables (aucune valeur en dur dans les composants)
+    out property <color> accent-amber: #fbbf24;
+    out property <color> success-dark-bg: #14532d;
+    out property <color> success-bright: #4ade80;
+    out property <color> success-light: #86efac;
+    out property <color> border-primary-soft: #93c5fd;
+    out property <color> border-danger-soft: #fca5a5;
+    out property <color> overlay: #0f172a99;
+    out property <color> shadow: #00000040;
+    out property <color> tooltip-bg: #020617;
 }

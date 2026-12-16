@@ -81,14 +81,14 @@ export component HistoryTab inherits VerticalLayout {
                             text: h.error-count + " err.";
                             font-size: 12px;
                             font-weight: 700;
-                            color: h.error-count > 0 ? Palette.danger : Palette.success;
+                            color: h.error-count > 0 ? Palette.danger-text : Palette.success-text;
                             vertical-alignment: center;
                         }
                         Text {
                             text: h.warning-count + " avert.";
                             font-size: 12px;
                             font-weight: 700;
-                            color: h.warning-count > 0 ? Palette.warning : Palette.text-subtle;
+                            color: h.warning-count > 0 ? Palette.warning-text : Palette.text-subtle;
                             vertical-alignment: center;
                         }
                         Text { text: "Net: " + h.total-m1; font-size: 12px; color: Palette.primary-pressed; vertical-alignment: center; }

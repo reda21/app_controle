@@ -45,8 +45,12 @@ fn decode_windows_1252(bytes: &[u8]) -> String {
 /// Écrit les octets dans un fichier temporaire dans le même dossier, puis remplace la cible
 /// atomiquement afin d'éviter toute corruption en cas d'interruption pendant l'écriture.
 fn atomic_write(path: &Path, data: &[u8], context: &'static str) -> AppResult<()> {
-    let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
-    fs::create_dir_all(parent).map_err(|e| AppError::io("Impossible de créer le dossier cible", e))?;
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    fs::create_dir_all(parent)
+        .map_err(|e| AppError::io("Impossible de créer le dossier cible", e))?;
 
     let file_name = path
         .file_name()
@@ -101,13 +105,35 @@ pub fn backups_dir() -> AppResult<PathBuf> {
     Ok(dir)
 }
 
-/// Lit un fichier texte en UTF-8 avec repli propre sur Windows-1252
-/// pour ne jamais échouer sur les fichiers générés par d'anciens logiciels.
+/// Décode un buffer UTF-16 (LE ou BE) en `String` en remplaçant les paires invalides par U+FFFD.
+fn decode_utf16(bytes: &[u8], little_endian: bool) -> String {
+    let (chunks, _) = bytes.as_chunks::<2>();
+    let units: Vec<u16> = chunks
+        .iter()
+        .map(|&c| {
+            if little_endian {
+                u16::from_le_bytes(c)
+            } else {
+                u16::from_be_bytes(c)
+            }
+        })
+        .collect();
+    String::from_utf16_lossy(&units)
+}
+
+/// Lit un fichier texte en UTF-8, UTF-16 (LE/BE avec BOM) ou Windows-1252
+/// pour ne jamais corrompre les accents des fichiers générés par d'anciens logiciels.
 pub fn read_text_lines(path: &Path) -> AppResult<Vec<String>> {
     let bytes = fs::read(path).map_err(|e| AppError::io("Impossible de lire le fichier", e))?;
-    let content = match String::from_utf8(bytes) {
-        Ok(s) => s,
-        Err(err) => decode_windows_1252(&err.into_bytes()),
+    let content = if bytes.starts_with(&[0xFF, 0xFE]) {
+        decode_utf16(&bytes[2..], true)
+    } else if bytes.starts_with(&[0xFE, 0xFF]) {
+        decode_utf16(&bytes[2..], false)
+    } else {
+        match String::from_utf8(bytes) {
+            Ok(s) => s,
+            Err(err) => decode_windows_1252(&err.into_bytes()),
+        }
     };
 
     let content = content.strip_prefix('\u{feff}').unwrap_or(&content);
@@ -144,7 +170,72 @@ pub fn create_backup(original_path: &Path) -> AppResult<PathBuf> {
     let backup_path = backups_dir()?.join(format!("{file_name}.{stamp}.bak"));
     fs::copy(original_path, &backup_path)
         .map_err(|e| AppError::io("Échec création sauvegarde", e))?;
+    // Nettoyage best-effort : ne jamais échouer la sauvegarde à cause du ménage.
+    let _ = prune_backups(MAX_BACKUPS);
     Ok(backup_path)
+}
+
+/// Nombre maximal de copies de sécurité conservées (les plus récentes).
+pub const MAX_BACKUPS: usize = 20;
+
+/// Supprime les plus anciennes sauvegardes pour n'en garder que `keep`.
+pub fn prune_backups(keep: usize) -> AppResult<usize> {
+    let dir = backups_dir()?;
+    prune_backups_in(&dir, keep)
+}
+
+fn prune_backups_in(dir: &Path, keep: usize) -> AppResult<usize> {
+    let read =
+        fs::read_dir(dir).map_err(|e| AppError::io("Impossible de lister les sauvegardes", e))?;
+    let mut files: Vec<(SystemTime, PathBuf)> = read
+        .filter_map(|entry| entry.ok())
+        .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "bak"))
+        .filter_map(|entry| {
+            let modified = entry.metadata().ok()?.modified().ok()?;
+            Some((modified, entry.path()))
+        })
+        .collect();
+    if files.len() <= keep {
+        return Ok(0);
+    }
+    // Plus récentes en premier (à nom égal, le nom horodaté départage).
+    files.sort_by(|a, b| b.cmp(a));
+    let mut removed = 0;
+    for (_, path) in files.into_iter().skip(keep) {
+        if fs::remove_file(&path).is_ok() {
+            removed += 1;
+        }
+    }
+    Ok(removed)
+}
+
+/// Préférences utilisateur persistées (thème, etc.).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Settings {
+    #[serde(default)]
+    pub dark_mode: bool,
+}
+
+fn settings_file_path() -> AppResult<PathBuf> {
+    Ok(app_data_dir()?.join("settings.json"))
+}
+
+pub fn load_settings() -> Settings {
+    settings_file_path()
+        .ok()
+        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|data| serde_json::from_str(&data).ok())
+        .unwrap_or_default()
+}
+
+pub fn save_settings(settings: &Settings) -> AppResult<()> {
+    let path = settings_file_path()?;
+    let json = serde_json::to_string_pretty(settings)?;
+    atomic_write(
+        &path,
+        json.as_bytes(),
+        "Impossible d'enregistrer les préférences",
+    )
 }
 
 pub fn load_history() -> Vec<HistoryEntry> {
@@ -160,7 +251,11 @@ pub fn load_history() -> Vec<HistoryEntry> {
 pub fn save_history(entries: &[HistoryEntry]) -> AppResult<()> {
     let path = history_file_path()?;
     let json = serde_json::to_string_pretty(entries)?;
-    atomic_write(&path, json.as_bytes(), "Impossible d'enregistrer l'historique")
+    atomic_write(
+        &path,
+        json.as_bytes(),
+        "Impossible d'enregistrer l'historique",
+    )
 }
 
 pub fn record_history(path: &Path, summary: &ValidationSummary) -> AppResult<Vec<HistoryEntry>> {
@@ -206,7 +301,9 @@ mod tests {
     #[test]
     fn test_decode_windows_1252_special_chars() {
         // 0x80 = €, 0x92 = ’, 0x9C = œ, 0xE9 = é
-        let bytes = [b'1', b'0', 0x80, b' ', b'l', 0x92, 0x9C, b'u', b'v', b'r', b'e', 0xE9];
+        let bytes = [
+            b'1', b'0', 0x80, b' ', b'l', 0x92, 0x9C, b'u', b'v', b'r', b'e', 0xE9,
+        ];
         assert_eq!(decode_windows_1252(&bytes), "10€ l’œuvreé");
     }
 
@@ -227,17 +324,69 @@ mod tests {
     }
 
     #[test]
+    fn test_prune_backups_keeps_most_recent() {
+        let dir = std::env::temp_dir().join(format!("app_controle_prune_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        for i in 0..5 {
+            fs::write(dir.join(format!("f.{i}.bak")), b"x").unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        fs::write(dir.join("autre.txt"), b"x").unwrap();
+
+        assert_eq!(prune_backups_in(&dir, 3).unwrap(), 2);
+        let mut left: Vec<String> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().to_string())
+            .collect();
+        left.sort();
+        assert_eq!(left, vec!["autre.txt", "f.2.bak", "f.3.bak", "f.4.bak"]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_settings_roundtrip_json() {
+        let s: Settings = serde_json::from_str("{\"dark_mode\":true}").unwrap();
+        assert!(s.dark_mode);
+        let d: Settings = serde_json::from_str("{}").unwrap();
+        assert!(!d.dark_mode);
+    }
+
+    #[test]
     fn test_read_utf8_bom_and_cp1252_fallback() {
-        let tmp = std::env::temp_dir().join(format!(
-            "app_controle_bom_test_{}.txt",
-            std::process::id()
-        ));
+        let tmp =
+            std::env::temp_dir().join(format!("app_controle_bom_test_{}.txt", std::process::id()));
         fs::write(&tmp, "\u{feff}A\r\nB\r\n").unwrap();
         assert_eq!(read_text_lines(&tmp).unwrap(), vec!["A", "B"]);
 
         // Fichier Windows-1252 non-UTF-8
         fs::write(&tmp, [b'A', 0x92, b'B', b'\r', b'\n']).unwrap();
         assert_eq!(read_text_lines(&tmp).unwrap(), vec!["A’B"]);
+        let _ = fs::remove_file(tmp);
+    }
+
+    #[test]
+    fn test_read_utf16_le_and_be() {
+        let tmp = std::env::temp_dir().join(format!(
+            "app_controle_utf16_test_{}.txt",
+            std::process::id()
+        ));
+        let text = "ÉLODIE\r\nSARRA\r\n";
+
+        let mut le_bytes = vec![0xFFu8, 0xFE];
+        for u in text.encode_utf16() {
+            le_bytes.extend_from_slice(&u.to_le_bytes());
+        }
+        fs::write(&tmp, &le_bytes).unwrap();
+        assert_eq!(read_text_lines(&tmp).unwrap(), vec!["ÉLODIE", "SARRA"]);
+
+        let mut be_bytes = vec![0xFEu8, 0xFF];
+        for u in text.encode_utf16() {
+            be_bytes.extend_from_slice(&u.to_be_bytes());
+        }
+        fs::write(&tmp, &be_bytes).unwrap();
+        assert_eq!(read_text_lines(&tmp).unwrap(), vec!["ÉLODIE", "SARRA"]);
+
         let _ = fs::remove_file(tmp);
     }
 }

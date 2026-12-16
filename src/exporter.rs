@@ -102,9 +102,18 @@ pub fn build_printable_html(result: &ValidationResult, opts: &ExportOptions) -> 
     } else {
         html_escape(opts.titre.trim())
     };
-    let drt = display_or_dots(&opts.direction_regionale, "...................................");
-    let poste = display_or_dots(&opts.poste_comptable, "........................................................");
-    let ord = display_or_dots(&opts.ordonnateur, "................................................................");
+    let drt = display_or_dots(
+        &opts.direction_regionale,
+        "...................................",
+    );
+    let poste = display_or_dots(
+        &opts.poste_comptable,
+        "........................................................",
+    );
+    let ord = display_or_dots(
+        &opts.ordonnateur,
+        "................................................................",
+    );
 
     let mut body = String::new();
 
@@ -372,10 +381,7 @@ pub fn export_pdf(
         .map_err(|e| AppError::io("Impossible de créer le fichier temporaire HTML", e))?;
 
     let pdf_arg = format!("--print-to-pdf={}", output_pdf.display());
-    let file_url = format!(
-        "file:///{}",
-        temp_html.to_string_lossy().replace('\\', "/")
-    );
+    let file_url = format!("file:///{}", temp_html.to_string_lossy().replace('\\', "/"));
 
     let mut cmd = Command::new(&browser);
     cmd.args([
@@ -432,7 +438,9 @@ pub fn export_excel(
         .set_font_name("Arial")
         .set_font_size(11)
         .set_align(FormatAlign::Center);
-    let fmt_fr = Format::new().set_font_name("Times New Roman").set_font_size(11);
+    let fmt_fr = Format::new()
+        .set_font_name("Times New Roman")
+        .set_font_size(11);
     let fmt_ar = Format::new()
         .set_font_name("Arial")
         .set_font_size(11)

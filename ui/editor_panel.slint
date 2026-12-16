@@ -75,7 +75,7 @@ export component EditorPanel inherits Rectangle {
                         border-radius: 5px;
                         background: Palette.primary-soft;
                         border-width: 1px;
-                        border-color: #93c5fd;
+                        border-color: Palette.border-primary-soft;
                         HorizontalLayout {
                             padding-left: 7px;
                             padding-right: 7px;
@@ -170,7 +170,7 @@ export component EditorPanel inherits Rectangle {
                             text: root.edit-rip-len + " / 20";
                             font-size: 11px;
                             font-weight: 700;
-                            color: root.edit-rip-len == 20 ? Palette.success : Palette.danger;
+                            color: root.edit-rip-len == 20 ? Palette.success-text : Palette.danger-text;
                         }
                     }
                     InputField {
@@ -182,7 +182,7 @@ export component EditorPanel inherits Rectangle {
                         text: "Erreur CCP : exactement 20 chiffres requis (" + root.edit-rip-len + " saisi(s)).";
                         font-size: 10.5px;
                         font-weight: 600;
-                        color: Palette.danger;
+                        color: Palette.danger-text;
                     }
                 }
 
@@ -199,7 +199,7 @@ export component EditorPanel inherits Rectangle {
                                 text: root.edit-m1-len + " / 13";
                                 font-size: 11px;
                                 font-weight: 700;
-                                color: (root.edit-m1-len > 0 && root.edit-m1-len <= 13) ? Palette.success : Palette.danger;
+                                color: (root.edit-m1-len > 0 && root.edit-m1-len <= 13) ? Palette.success-text : Palette.danger-text;
                             }
                         }
                         InputField {
@@ -219,7 +219,7 @@ export component EditorPanel inherits Rectangle {
                                 text: root.edit-m2-len + " / 13";
                                 font-size: 11px;
                                 font-weight: 700;
-                                color: (root.edit-m2-len > 0 && root.edit-m2-len <= 13) ? Palette.success : Palette.danger;
+                                color: (root.edit-m2-len > 0 && root.edit-m2-len <= 13) ? Palette.success-text : Palette.danger-text;
                             }
                         }
                         InputField {
@@ -243,7 +243,7 @@ export component EditorPanel inherits Rectangle {
                                 text: root.edit-nss-len + " / 12";
                                 font-size: 11px;
                                 font-weight: 700;
-                                color: root.edit-nss-len == 12 ? Palette.success : Palette.danger;
+                                color: root.edit-nss-len == 12 ? Palette.success-text : Palette.danger-text;
                             }
                         }
                         InputField {
@@ -263,7 +263,7 @@ export component EditorPanel inherits Rectangle {
                                 text: root.edit-statut-len + "/1";
                                 font-size: 11px;
                                 font-weight: 700;
-                                color: root.edit-statut-len == 1 ? Palette.success : Palette.danger;
+                                color: root.edit-statut-len == 1 ? Palette.success-text : Palette.danger-text;
                             }
                         }
                         InputField {
@@ -284,7 +284,7 @@ export component EditorPanel inherits Rectangle {
                             text: root.edit-nom-len + " / 27";
                             font-size: 11px;
                             font-weight: 700;
-                            color: (root.edit-nom-len > 0 && root.edit-nom-len <= 27) ? Palette.success : Palette.danger;
+                            color: (root.edit-nom-len > 0 && root.edit-nom-len <= 27) ? Palette.success-text : Palette.danger-text;
                         }
                     }
                     InputField {
@@ -297,7 +297,7 @@ export component EditorPanel inherits Rectangle {
                     background: Palette.danger-soft;
                     border-radius: 6px;
                     border-width: 1px;
-                    border-color: #fca5a5;
+                    border-color: Palette.border-danger-soft;
                     HorizontalLayout {
                         padding: 8px;
                         Text {
@@ -343,7 +343,7 @@ export component EditorPanel inherits Rectangle {
                     background: Palette.danger-soft;
                     border-radius: 6px;
                     border-width: 1px;
-                    border-color: #fca5a5;
+                    border-color: Palette.border-danger-soft;
 
                     HorizontalLayout {
                         padding: 6px;

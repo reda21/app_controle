@@ -175,6 +175,7 @@ export component IconButton inherits Rectangle {
     in property <bool> dark-surface: true;
     in property <bool> enabled: true;
     callback clicked();
+    callback hover-changed(bool);
 
     width: 34px;
     height: 32px;
@@ -198,9 +199,11 @@ export component IconButton inherits Rectangle {
     }
 
     ta := TouchArea {
-        enabled: root.enabled;
         mouse-cursor: root.enabled ? pointer : default;
-        clicked => { root.clicked(); }
+        clicked => {
+            if (root.enabled) { root.clicked(); }
+        }
+        changed has-hover => { root.hover-changed(self.has-hover); }
     }
 }
 
