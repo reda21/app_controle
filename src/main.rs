@@ -4,6 +4,7 @@ mod actions;
 mod callbacks;
 mod error;
 mod exporter;
+mod review;
 mod state;
 mod storage;
 mod ui_sync;
@@ -58,5 +59,6 @@ fn main() -> Result<(), slint::PlatformError> {
     register_navigation_callbacks(&ui, &state);
     register_edit_callbacks(&ui, &state);
 
+    review::register(&ui, &state);
     ui.run()
 }

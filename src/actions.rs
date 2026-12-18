@@ -108,58 +108,6 @@ pub(crate) fn apply_line_change(
     }
 }
 
-pub(crate) fn apply_batch_fix(
-    ui: &AppWindow,
-    state: &mut AppState,
-    fix_rip: bool,
-    fix_nss: bool,
-    normalize_names: bool,
-    action_label: &str,
-    empty_msg: &str,
-) {
-    let mut changed_indices = Vec::new();
-    let new_lines: Vec<String> = state
-        .validation
-        .lines
-        .iter()
-        .enumerate()
-        .map(|(i, line)| {
-            let fixed = auto_fix_line(line, fix_rip, fix_nss, normalize_names);
-            if fixed != line.raw {
-                changed_indices.push(i);
-            }
-            fixed
-        })
-        .collect();
-
-    let changed = changed_indices.len();
-    if changed == 0 {
-        ui.set_status_message(SharedString::from(empty_msg));
-        return;
-    }
-
-    state.push_undo();
-    state.raw_lines = new_lines;
-    state.is_dirty = true;
-    for i in changed_indices {
-        state.modified_indices.insert(i);
-    }
-    state.revalidate();
-    refresh_ui(ui, state);
-    maybe_auto_save(ui, state);
-
-    if ui.get_auto_save_enabled() && state.current_path.is_some() {
-        ui.set_status_message(SharedString::from(format!(
-            "{changed} {action_label} et enregistrée(s)."
-        )));
-    } else {
-        ui.set_status_message(SharedString::from(format!(
-            "{changed} {action_label} ({} modifiée(s) en attente d'enregistrement).",
-            state.modified_indices.len()
-        )));
-    }
-}
-
 pub(crate) fn load_file_into_app(ui: &AppWindow, state: &mut AppState, path: &Path) {
     match read_text_lines(path) {
         Ok(lines) => {

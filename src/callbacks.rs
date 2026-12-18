@@ -414,42 +414,6 @@ pub(crate) fn register_edit_callbacks(ui: &AppWindow, state: &Rc<RefCell<AppStat
         });
     }
 
-    // Normaliser tous les noms en MAJUSCULES ASCII
-    {
-        let ui_weak = ui.as_weak();
-        let state = state.clone();
-        ui.on_normalize_all_names(move || {
-            let Some(ui) = ui_weak.upgrade() else { return };
-            apply_batch_fix(
-                &ui,
-                &mut state.borrow_mut(),
-                false,
-                false,
-                true,
-                "ligne(s) normalisée(s)",
-                "Tous les noms sont déjà normalisés.",
-            );
-        });
-    }
-
-    // Corriger toutes les clés RIP Algérie Poste
-    {
-        let ui_weak = ui.as_weak();
-        let state = state.clone();
-        ui.on_fix_all_rip_keys(move || {
-            let Some(ui) = ui_weak.upgrade() else { return };
-            apply_batch_fix(
-                &ui,
-                &mut state.borrow_mut(),
-                true,
-                false,
-                false,
-                "clé(s) RIP corrigée(s)",
-                "Aucune clé RIP Algérie Poste erronée à corriger.",
-            );
-        });
-    }
-
     // Compteurs de caractères en direct sur chaque champ
     {
         let ui_weak = ui.as_weak();
@@ -566,21 +530,6 @@ pub(crate) fn register_edit_callbacks(ui: &AppWindow, state: &Rc<RefCell<AppStat
                 .filter(|&c| c != '\r' && c != '\n')
                 .collect();
             apply_line_change(&ui, &mut st, idx, cleaned);
-        });
-    }
-
-    // Correction automatique de la ligne sélectionnée (RIP + clé NSS + Nom MAJ/ASCII)
-    {
-        let ui_weak = ui.as_weak();
-        let state = state.clone();
-        ui.on_auto_fix_selected(move || {
-            let Some(ui) = ui_weak.upgrade() else { return };
-            let mut st = state.borrow_mut();
-            let Some(idx) = st.selected_index else { return };
-            if let Some(line) = st.validation.lines.get(idx).cloned() {
-                let fixed = auto_fix_line(&line, true, true, true);
-                apply_line_change(&ui, &mut st, idx, fixed);
-            }
         });
     }
 

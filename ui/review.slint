@@ -1,0 +1,90 @@
+import { ListView } from "std-widgets.slint";
+import { Palette } from "theme.slint";
+import { AppButton } from "components.slint";
+
+export struct ReviewRow { label: string, before: string, after: string }
+
+export component Review inherits Rectangle {
+    in property <string> notice;
+    in property <string> title;
+    in property <string> summary;
+    in property <string> action;
+    in property <[ReviewRow]> rows;
+    in property <bool> report;
+    callback close();
+    callback confirm();
+    callback download();
+
+    background: Palette.overlay;
+    TouchArea {}
+    Rectangle {
+        width: min(990px, parent.width - 48px);
+        height: min(720px, parent.height - 64px);
+        background: Palette.bg-surface;
+        border-radius: 14px;
+        TouchArea {}
+        VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+            Text { text: root.title; font-size: 21px; font-weight: 700; color: Palette.text-primary; }
+            Text {
+                text: root.summary;
+                color: Palette.text-secondary;
+                font-size: 14px;
+                wrap: word-wrap;
+            }
+            Rectangle {
+                height: 34px;
+                background: Palette.primary-soft;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    for heading in [root.report ? "Contrôle" : "Détail", root.report ? "Résultat" : "Avant", root.report ? "Observation" : "Après"] : Text {
+                        text: heading;
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                        vertical-alignment: center;
+                        color: Palette.primary-pressed;
+                        font-weight: 600;
+                        font-size: 13px;
+                    }
+                }
+            }
+            ListView {
+                vertical-stretch: 1;
+                for item[i] in root.rows : Rectangle {
+                    height: 60px;
+                    background: Math.mod(i, 2) == 0 ? Palette.bg-subtle : Palette.bg-surface;
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        for cell[j] in [item.label, item.before, item.after] : Text {
+                            text: cell;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            min-width: 0px;
+                            wrap: char-wrap;
+                            overflow: elide;
+                            color: j == 2 ? Palette.primary-pressed : Palette.text-primary;
+                            font-weight: j == 0 ? 600 : 400;
+                            font-size: 13px;
+                        }
+                    }
+                }
+            }
+            if root.notice != "" : Text {
+                text: root.notice;
+                color: Palette.text-primary;
+                overflow: elide;
+                font-size: 13px;
+            }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 10px;
+                AppButton { text: "Fermer"; clicked => { root.close(); } }
+                if root.rows.length > 0 : AppButton { text: "Télécharger le bilan Excel"; clicked => { root.download(); } }
+                if root.action != "" : AppButton { text: root.action; primary: true; clicked => { root.confirm(); } }
+            }
+        }
+    }
+}

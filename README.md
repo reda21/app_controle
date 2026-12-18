@@ -23,14 +23,21 @@ Application desktop native **100 % Rust + Slint** (64 bits, hors-ligne, sans ges
 - **Édition brute multi-lignes** de la ligne `.txt` avec alerte immédiate dès que la longueur diffère de 87 caractères.
 - **Correction automatique** :
   - Par ligne (`Correction auto`) : corrige la clé RIP, la clé NSS/CNAS, normalise le nom en MAJUSCULES ASCII et recale sur 87 caractères.
-  - En masse : `MAJ noms` et `Corriger clés RIP`.
+  - En masse : `Noms en majuscules` et `Corriger les clés RIP`.
 - **Suivi des modifications (hors Auto-save)** : indicateur visuel bleu sur chaque ligne modifiée (`#N *`), badge `Modifiée (non enregistrée)` et compteur global sur le bouton `Enregistrer (N)`.
 - **Sauvegarde sécurisée** : `Auto-save` **désactivé par défaut** (activable en 1 clic) + création automatique d'une **copie de sécurité horodatée (`.bak`)** avant la première modification d'un fichier.
 - **Recherche rapide & filtres** : filtrage instantané par nom, RIP, NSS, montant, n° de ligne ou message d'erreur (`Toutes`, `Anomalies`, `Erreurs`, `Avert.`, `Valides`).
 - **Historique local** : conserve automatiquement les 100 derniers fichiers contrôlés avec réouverture en 1 clic.
 
+### Aperçu, bilan et comparaison mensuelle
+
+- **Aperçu des corrections** — Vérifiez les valeurs avant et après une correction automatique. Les points médians représentent les espaces. Fermer ou appuyer sur Échap abandonne la proposition. Une confirmation applique tout le lot en une seule étape annulable par Ctrl+Z. Si la sauvegarde automatique est active, le fichier est enregistré dès la confirmation. Les corrections groupées ignorent les lignes de longueur incorrecte et préservent les autres champs.
+- **Bilan et export** — Le rapport couvre toutes les lignes du fichier en mémoire, y compris les modifications appliquées non enregistrées. Les totaux partiels excluent les montants illisibles. Les anomalies restent consultables et exportables même en présence d’erreurs.
+- **Comparer deux mois** — Ouvrez le mois courant, puis sélectionnez le fichier texte du mois précédent. La comparaison utilise les NSS valides et uniques sur les lignes de 87 caractères. Les NSS en double sont écartés des deux côtés. Vérifiez les arrivées et les absences si des NSS ont été corrigés ou exclus. Les totaux incluent tous les montants lisibles, même ceux des lignes sans correspondance.
+- **Télécharger le bilan Excel** — Enregistre le détail affiché dans un classeur local. Ce fichier peut contenir des données de paie et des identifiants personnels.
+
 ### Export officiel (A4 Paysage)
-Depuis le bouton **Exporter**, génération au modèle officiel bilingue (**Français + Arabe RTL**, *Ministère des Finances — Direction Générale du Trésor et de la Comptabilité*, tableau à 7 colonnes, pagination `Page X / Y`, ligne `TOTAL` optionnelle) :
+Depuis **Bilan et export** puis **Options d’export**, génération au modèle officiel bilingue (**Français + Arabe RTL**, *Ministère des Finances — Direction Générale du Trésor et de la Comptabilité*, tableau à 7 colonnes, pagination `Page X / Y`, ligne `TOTAL` optionnelle) :
 - **PDF (`.pdf`)** : A4 Paysage vectoriel avec mise en forme arabe RTL.
 - **Excel (`.xlsx`)** : classeur natif formaté pour impression A4 Paysage avec formules `=SUM(...)`.
 - **Rapport d'anomalies (`.csv`)** : export complet des erreurs et avertissements.

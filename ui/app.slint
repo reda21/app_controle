@@ -1,3 +1,5 @@
+import { Review, ReviewRow } from "review.slint";
+export { ReviewRow } from "review.slint";
 import { ListView } from "std-widgets.slint";
 import {
     ActiveTab,
@@ -32,13 +34,29 @@ import { ExportModal } from "export_modal.slint";
 
 export { ActiveTab, EditField, FilterMode, HistoryRow, IssueItem, Palette, RowItem, SeverityLevel, SortColumn, StatusFilter }
 
+import { Welcome, Brand } from "welcome.slint";
+
 export component AppWindow inherits Window {
     title: "App Contrôle — Vérification & Édition Rapide (.txt)";
+    default-font-family: "Segoe UI";
     preferred-width: 1380px;
     preferred-height: 840px;
     min-width: 1080px;
     min-height: 680px;
     background: Palette.bg-app;
+
+    in-out property <bool> reviewing: false;
+    in-out property <bool> final-report: false;
+    in-out property <string> review-title;
+    in-out property <string> review-summary;
+    in-out property <string> review-action;
+    in-out property <[ReviewRow]> review-rows;
+    callback compare-month();
+    callback show-report();
+    in-out property <string> review-notice;
+    callback cancel-review();
+    callback confirm-review();
+    callback download-review();
 
     // Navigation & état global
     in-out property <ActiveTab> active-tab: ActiveTab.controle;
@@ -155,6 +173,10 @@ export component AppWindow inherits Window {
     // Raccourcis clavier globaux (Ctrl+S, Ctrl+O, Ctrl+Z, Ctrl+Y, flèches Haut/Bas)
     shortcut-scope := FocusScope {
         key-pressed(event) => {
+            if (root.reviewing) {
+                if (event.text == Key.Escape) { root.cancel-review(); }
+                return accept;
+            }
             if (event.modifiers.control && (event.text == "s" || event.text == "S")) {
                 if (root.has-file) { root.save-file(); }
                 return accept;
@@ -209,14 +231,16 @@ export component AppWindow inherits Window {
                         spacing: 10px;
                         alignment: start;
 
+                        Brand {}
                         VerticalLayout {
+                            width: 132px;
                             alignment: center;
                             spacing: 1px;
                             Text {
-                                text: "APP CONTRÔLE";
+                                text: "App Contrôle";
                                 color: Palette.text-on-dark;
                                 font-size: 14px;
-                                font-weight: 800;
+                                font-weight: 700;
                                 letter-spacing: 0.8px;
                             }
                             Text {
@@ -256,10 +280,10 @@ export component AppWindow inherits Window {
                                 clicked => { root.save-file-as(); }
                             }
                             AppButton {
-                                text: "Exporter";
+                                text: "Bilan et export";
                                 dark-surface: true;
                                 enabled: root.has-file;
-                                clicked => { root.export-modal-open = true; }
+                                clicked => { root.show-report(); }
                             }
                         }
                     }
@@ -291,19 +315,6 @@ export component AppWindow inherits Window {
 
                         Rectangle { width: 1px; height: 24px; y: 4px; background: Palette.bg-dark-hover; }
 
-                        AppButton {
-                            text: "MAJ noms";
-                            dark-surface: true;
-                            enabled: root.has-file;
-                            clicked => { root.normalize-all-names(); }
-                        }
-                        AppButton {
-                            text: "Corriger clés RIP";
-                            dark-surface: true;
-                            enabled: root.has-file;
-                            clicked => { root.fix-all-rip-keys(); }
-                        }
-
                         // Toggle Auto-save
                         Rectangle {
                             height: 32px;
@@ -328,7 +339,7 @@ export component AppWindow inherits Window {
                                     }
                                 }
                                 Text {
-                                    text: root.auto-save-enabled ? "Auto-save ON" : "Auto-save OFF";
+                                    text: root.auto-save-enabled ? "Auto activé" : "Auto désactivé";
                                     color: root.auto-save-enabled ? Palette.success-light : Palette.text-on-dark-muted;
                                     font-size: 11px;
                                     font-weight: 700;
@@ -378,19 +389,59 @@ export component AppWindow inherits Window {
             }
 
             // ===== CONTENU PRINCIPAL =====
-            if root.active-tab == ActiveTab.controle : VerticalLayout {
+            if root.active-tab == ActiveTab.controle && !root.has-file : Welcome {
+                history: root.history-rows;
+                open => { root.open-file(); }
+                reopen(path) => { root.open-history-file(path); }
+                see-all => { root.active-tab = ActiveTab.history; }
+            }
+            if root.active-tab == ActiveTab.controle && root.has-file : VerticalLayout {
                 padding: 12px;
                 spacing: 10px;
+
+                HorizontalLayout {
+                    height: 32px;
+                    spacing: 8px;
+                    Text {
+                        text: root.current-file-name;
+                        font-size: 17px;
+                        font-weight: 600;
+                        color: Palette.text-primary;
+                        overflow: elide;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    AppButton {
+                        text: "Comparer deux mois";
+                        clicked => { root.compare-month(); }
+                    }
+                    Text {
+                        text: "Corrections groupées";
+                        color: Palette.text-muted;
+                        vertical-alignment: center;
+                        font-size: 12px;
+                    }
+                    AppButton {
+                        text: "Noms en majuscules";
+                        enabled: root.has-file;
+                        clicked => { root.normalize-all-names(); }
+                    }
+                    AppButton {
+                        text: "Corriger les clés RIP";
+                        enabled: root.has-file;
+                        clicked => { root.fix-all-rip-keys(); }
+                    }
+                }
 
                 // --- CARTES KPI ---
                 HorizontalLayout {
                     spacing: 10px;
-                    KpiCard { label: "TOTAL LIGNES"; value: root.total-lines; accent: Palette.text-primary; horizontal-stretch: 1; }
-                    KpiCard { label: "VALIDES"; value: root.ok-count; accent: Palette.success-text; horizontal-stretch: 1; }
-                    KpiCard { label: "AVERTISSEMENTS"; value: root.warning-count; accent: Palette.warning-text; horizontal-stretch: 1; }
-                    KpiCard { label: "ERREURS"; value: root.error-count; accent: Palette.danger-text; horizontal-stretch: 1; }
-                    KpiCard { label: "TOTAL NET À PAYER"; value: root.total-m1; accent: Palette.primary-pressed; horizontal-stretch: 1.5; }
-                    KpiCard { label: "TOTAL PRIME REND."; value: root.total-m2; accent: Palette.info-text; horizontal-stretch: 1.5; }
+                    KpiCard { label: "Lignes"; value: root.total-lines; accent: Palette.text-primary; horizontal-stretch: 1; }
+                    KpiCard { label: "Valides"; value: root.ok-count; accent: Palette.success-text; horizontal-stretch: 1; }
+                    KpiCard { label: "Avertissements"; value: root.warning-count; accent: Palette.warning-text; horizontal-stretch: 1; }
+                    KpiCard { label: "Erreurs"; value: root.error-count; accent: Palette.danger-text; horizontal-stretch: 1; }
+                    KpiCard { label: "Net à payer"; value: root.total-m1; accent: Palette.primary-pressed; horizontal-stretch: 1.5; }
+                    KpiCard { label: "Prime de rendement"; value: root.total-m2; accent: Palette.info-text; horizontal-stretch: 1.5; }
                 }
 
                 // --- BARRE RECHERCHE & FILTRES ---
@@ -544,13 +595,14 @@ export component AppWindow inherits Window {
 
                             if root.rows.length > 0 : ListView {
                                 vertical-stretch: 1;
-                                for row in root.rows : Rectangle {
+                                for row[idx] in root.rows : Rectangle {
                                     height: 34px;
                                     background: row.line-index == root.selected-line-index
                                         ? Palette.primary-soft
-                                        : (row.severity == SeverityLevel.error ? Palette.danger-bg : (row.severity == SeverityLevel.warning ? Palette.warning-bg : Palette.bg-surface));
+                                        : (row.severity == SeverityLevel.error ? Palette.danger-bg : (row.severity == SeverityLevel.warning ? Palette.warning-bg : (Math.mod(idx, 2) == 0 ? Palette.bg-surface : Palette.bg-subtle)));
 
-                                    TouchArea {
+                                    if row-hover.has-hover : Rectangle { background: #4488ff18; }
+                                    row-hover := TouchArea {
                                         mouse-cursor: pointer;
                                         clicked => {
                                             shortcut-scope.focus();
@@ -780,5 +832,17 @@ export component AppWindow inherits Window {
         export-report => { root.export-report(); }
         export-excel => { root.export-excel(); }
         export-pdf => { root.export-pdf(); }
+    }
+
+    if root.reviewing : Review {
+        notice: root.review-notice;
+        title: root.review-title;
+        summary: root.review-summary;
+        rows: root.review-rows;
+        action: root.review-action;
+        report: root.final-report;
+        close => { root.cancel-review(); }
+        confirm => { root.confirm-review(); }
+        download => { root.download-review(); }
     }
 }

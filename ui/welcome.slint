@@ -1,0 +1,130 @@
+import { Palette, HistoryRow } from "theme.slint";
+import { AppButton } from "components.slint";
+
+export component Brand inherits Rectangle {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: Palette.primary;
+    Path {
+        x: 6px;
+        y: 6px;
+        width: 24px;
+        height: 24px;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: white;
+        stroke-width: 2px;
+        fill: transparent;
+        commands: "M4 2H15L20 7V22H4Z M14 2V8H20 M7 14L10 17L17 10";
+    }
+}
+
+export component Welcome inherits Rectangle {
+    in property <[HistoryRow]> history;
+    callback open();
+    callback reopen(string);
+    callback see-all();
+    vertical-stretch: 1;
+
+    Rectangle {
+        width: min(920px, parent.width - 80px);
+        height: 370px;
+        background: Palette.bg-surface;
+        border-radius: 16px;
+        border-width: 1px;
+        border-color: Palette.border;
+
+        HorizontalLayout {
+            padding: 32px;
+            spacing: 32px;
+            VerticalLayout {
+                width: 350px;
+                alignment: center;
+                spacing: 16px;
+                Brand {}
+                Text {
+                    text: "Contrôle de paie";
+                    color: Palette.text-primary;
+                    font-size: 28px;
+                    font-weight: 700;
+                }
+                Text {
+                    text: "Ouvrez un fichier texte de 87 caractères par ligne pour vérifier les virements et corriger les anomalies.";
+                    color: Palette.text-secondary;
+                    font-size: 15px;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    AppButton {
+                        text: "Ouvrir un fichier .txt";
+                        primary: true;
+                        clicked => { root.open(); }
+                    }
+                }
+                Text {
+                    text: "Traitement local  ·  Hors ligne";
+                    font-size: 12px;
+                    color: Palette.text-muted;
+                }
+            }
+            Rectangle { width: 1px; background: Palette.border; }
+            VerticalLayout {
+                spacing: 10px;
+                HorizontalLayout {
+                    Text {
+                        text: "Fichiers récents";
+                        color: Palette.text-primary;
+                        font-weight: 600;
+                        font-size: 17px;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    AppButton {
+                        text: "Historique";
+                        clicked => { root.see-all(); }
+                    }
+                }
+                if root.history.length == 0 : Rectangle {
+                    background: Palette.bg-subtle;
+                    border-radius: 10px;
+                    Text {
+                        text: "Vos derniers fichiers contrôlés apparaîtront ici.";
+                        color: Palette.text-muted;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        font-size: 13px;
+                    }
+                }
+                for index in min(4, root.history.length) : Rectangle {
+                    property <HistoryRow> entry: root.history[index];
+                    height: 56px;
+                    border-radius: 8px;
+                    background: hit.has-hover ? Palette.primary-soft : Palette.bg-subtle;
+                    VerticalLayout {
+                        padding: 10px;
+                        Text {
+                            text: entry.file-name;
+                            overflow: elide;
+                            font-size: 14px;
+                            font-weight: 600;
+                            color: Palette.text-primary;
+                        }
+                        Text {
+                            text: entry.timestamp + "  ·  " + entry.file-path;
+                            overflow: elide;
+                            font-size: 12px;
+                            color: Palette.text-muted;
+                        }
+                    }
+                    hit := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.reopen(entry.file-path); }
+                    }
+                }
+                Rectangle { vertical-stretch: 1; }
+            }
+        }
+    }
+}

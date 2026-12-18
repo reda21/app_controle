@@ -367,7 +367,15 @@ export component KpiCard inherits Rectangle {
     border-radius: 8px;
     border-width: 1px;
     border-color: Palette.border;
-    height: 58px;
+    height: 62px;
+    Rectangle {
+        x: 0px;
+        y: 13px;
+        width: 4px;
+        height: 36px;
+        border-radius: 2px;
+        background: root.accent;
+    }
 
     VerticalLayout {
         padding-left: 12px;
@@ -379,13 +387,13 @@ export component KpiCard inherits Rectangle {
         Text {
             text: root.label;
             color: Palette.text-subtle;
-            font-size: 11px;
+            font-size: 12px;
             font-weight: 600;
         }
         Text {
             text: root.value;
             color: root.accent;
-            font-size: 16px;
+            font-size: 17px;
             font-weight: 700;
             overflow: elide;
         }
@@ -402,7 +410,10 @@ export component FilterChip inherits Rectangle {
     border-radius: 6px;
     border-width: 1px;
     border-color: root.active ? Palette.primary : (root.dark-surface ? Palette.border-dark : Palette.border-strong);
-    background: root.active ? Palette.primary : (root.dark-surface ? Palette.bg-dark-btn : Palette.bg-surface);
+    background: root.active ? Palette.primary : (root.dark-surface
+        ? (chip.has-hover ? Palette.bg-dark-hover : Palette.bg-dark-btn)
+        : (chip.has-hover ? Palette.primary-soft : Palette.bg-surface));
+    animate background { duration: 120ms; }
 
     HorizontalLayout {
         padding-left: 12px;
@@ -417,7 +428,7 @@ export component FilterChip inherits Rectangle {
         }
     }
 
-    TouchArea {
+    chip := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
