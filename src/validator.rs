@@ -39,7 +39,7 @@ pub struct Issue {
 
 #[derive(Debug, Clone)]
 pub struct ParsedLine {
-    pub line_number: usize,
+    pub line_number: usize,dans l'histoque j'ai choisi un fichier dans fllash disque n'est plus connecter l'application c'est bugé
     pub raw: String,
     pub char_len: usize,
     pub rip: String,

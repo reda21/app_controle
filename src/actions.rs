@@ -43,6 +43,7 @@ pub(crate) fn perform_save(ui: &AppWindow, state: &mut AppState, target_path: Op
     match write_text_lines(&path, &state.raw_lines) {
         Ok(()) => {
             state.current_path = Some(path.clone());
+            state.is_new_document = false;
             state.is_dirty = false;
             state.modified_indices.clear();
             ui.set_is_dirty(false);
@@ -112,6 +113,7 @@ pub(crate) fn load_file_into_app(ui: &AppWindow, state: &mut AppState, path: &Pa
     match read_text_lines(path) {
         Ok(lines) => {
             state.current_path = Some(path.to_path_buf());
+            state.is_new_document = false;
             state.raw_lines = lines;
             state.is_dirty = false;
             state.modified_indices.clear();
@@ -153,9 +155,74 @@ pub(crate) fn load_file_into_app(ui: &AppWindow, state: &mut AppState, path: &Pa
             refresh_ui(ui, state);
         }
         Err(err) => {
-            ui.set_status_message(SharedString::from(err.to_string()));
+            let msg = err.to_string();
+            ui.set_status_message(SharedString::from(msg.as_str()));
+            rfd::MessageDialog::new()
+                .set_title("Erreur d'ouverture du fichier")
+                .set_description(&msg)
+                .set_level(rfd::MessageLevel::Error)
+                .set_buttons(rfd::MessageButtons::Ok)
+                .show();
         }
     }
+}
+
+pub(crate) fn new_file_into_app(ui: &AppWindow, state: &mut AppState) {
+    state.current_path = None;
+    state.is_new_document = true;
+    state.raw_lines.clear();
+    state.is_dirty = false;
+    state.modified_indices.clear();
+    state.backup_created_for_current = false;
+    state.selected_index = None;
+    state.search_query.clear();
+    state.filter_mode = FilterMode::All;
+    state.status_filter = StatusFilter::All;
+    state.sort_column = SortColumn::Line;
+    state.sort_ascending = true;
+    state.clear_history_stacks();
+    state.revalidate();
+
+    ui.set_current_file_name(SharedString::from("Nouveau fichier.txt"));
+    ui.set_current_file_path(SharedString::default());
+    ui.set_search_query(SharedString::default());
+    ui.set_filter_mode(FilterMode::All);
+    ui.set_status_filter(StatusFilter::All);
+    ui.set_active_tab(ActiveTab::Controle);
+    ui.set_export_modal_open(false);
+    ui.set_status_message(SharedString::from(
+        "Nouveau fichier créé — cliquez sur « + Ligne » pour ajouter des lignes.",
+    ));
+    refresh_ui(ui, state);
+}
+
+pub(crate) fn close_current_file(ui: &AppWindow, state: &mut AppState) {
+    state.current_path = None;
+    state.is_new_document = false;
+    state.raw_lines.clear();
+    state.is_dirty = false;
+    state.modified_indices.clear();
+    state.backup_created_for_current = false;
+    state.selected_index = None;
+    state.search_query.clear();
+    state.filter_mode = FilterMode::All;
+    state.status_filter = StatusFilter::All;
+    state.sort_column = SortColumn::Line;
+    state.sort_ascending = true;
+    state.clear_history_stacks();
+    state.revalidate();
+
+    ui.set_current_file_name(SharedString::from("Aucun fichier ouvert"));
+    ui.set_current_file_path(SharedString::default());
+    ui.set_search_query(SharedString::default());
+    ui.set_filter_mode(FilterMode::All);
+    ui.set_status_filter(StatusFilter::All);
+    ui.set_active_tab(ActiveTab::Controle);
+    ui.set_export_modal_open(false);
+    ui.set_status_message(SharedString::from(
+        "Fichier fermé. Ouvrez un fichier .txt ou créez-en un nouveau.",
+    ));
+    refresh_ui(ui, state);
 }
 
 pub(crate) fn read_export_options(ui: &AppWindow) -> ExportOptions {

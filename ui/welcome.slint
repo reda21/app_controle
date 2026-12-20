@@ -23,6 +23,7 @@ export component Brand inherits Rectangle {
 export component Welcome inherits Rectangle {
     in property <[HistoryRow]> history;
     callback open();
+    callback new-file();
     callback reopen(string);
     callback see-all();
     vertical-stretch: 1;
@@ -57,10 +58,15 @@ export component Welcome inherits Rectangle {
                 }
                 HorizontalLayout {
                     alignment: start;
+                    spacing: 8px;
                     AppButton {
                         text: "Ouvrir un fichier .txt";
                         primary: true;
                         clicked => { root.open(); }
+                    }
+                    AppButton {
+                        text: "Nouveau fichier";
+                        clicked => { root.new-file(); }
                     }
                 }
                 Text {

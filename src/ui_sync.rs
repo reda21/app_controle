@@ -251,7 +251,7 @@ pub(crate) fn matches_status_filter(statut: &str, filter: StatusFilter) -> bool 
 
 pub(crate) fn refresh_ui(ui: &AppWindow, state: &AppState) {
     let sum = &state.validation.summary;
-    ui.set_has_file(state.current_path.is_some() || !state.raw_lines.is_empty());
+    ui.set_has_file(state.has_open_document());
     ui.set_is_dirty(state.is_dirty);
     ui.set_modified_count(state.modified_indices.len() as i32);
     ui.set_can_undo(!state.undo_stack.is_empty());

@@ -89,6 +89,32 @@ pub(crate) fn register_file_callbacks(ui: &AppWindow, state: &Rc<RefCell<AppStat
         });
     }
 
+    // Nouveau fichier
+    {
+        let ui_weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_new_file(move || {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            if !confirm_discard_unsaved(&state.borrow()) {
+                return;
+            }
+            new_file_into_app(&ui, &mut state.borrow_mut());
+        });
+    }
+
+    // Fermer le fichier en cours
+    {
+        let ui_weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_close_file(move || {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            if !confirm_discard_unsaved(&state.borrow()) {
+                return;
+            }
+            close_current_file(&ui, &mut state.borrow_mut());
+        });
+    }
+
     // Ouvrir fichier
     {
         let ui_weak = ui.as_weak();
@@ -158,10 +184,20 @@ pub(crate) fn register_file_callbacks(ui: &AppWindow, state: &Rc<RefCell<AppStat
             if path.exists() {
                 load_file_into_app(&ui, &mut state.borrow_mut(), &path);
             } else {
+                let msg = format!(
+                    "Le fichier n'est plus disponible :\n{}\n\nIl a peut-être été déplacé, renommé ou supprimé.",
+                    path.display()
+                );
                 ui.set_status_message(SharedString::from(format!(
                     "Fichier introuvable : {}",
                     path.display()
                 )));
+                rfd::MessageDialog::new()
+                    .set_title("Fichier introuvable")
+                    .set_description(&msg)
+                    .set_level(rfd::MessageLevel::Error)
+                    .set_buttons(rfd::MessageButtons::Ok)
+                    .show();
             }
         });
     }

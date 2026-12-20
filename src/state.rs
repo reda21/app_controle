@@ -33,6 +33,7 @@ pub(crate) struct UndoSnapshot {
 
 pub(crate) struct AppState {
     pub(crate) current_path: Option<PathBuf>,
+    pub(crate) is_new_document: bool,
     pub(crate) raw_lines: Vec<String>,
     pub(crate) validation: Arc<ValidationResult>,
     pub(crate) selected_index: Option<usize>,
@@ -54,6 +55,7 @@ impl AppState {
         let validation = Arc::new(parse_and_validate(&[]));
         Self {
             current_path: None,
+            is_new_document: false,
             raw_lines: Vec::new(),
             validation: validation.clone(),
             selected_index: None,
@@ -117,6 +119,10 @@ impl AppState {
     pub(crate) fn clear_history_stacks(&mut self) {
         self.undo_stack.clear();
         self.redo_stack.clear();
+    }
+
+    pub(crate) fn has_open_document(&self) -> bool {
+        self.is_new_document || self.current_path.is_some() || !self.raw_lines.is_empty()
     }
 
     pub(crate) fn revalidate(&mut self) {

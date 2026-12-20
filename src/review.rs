@@ -180,7 +180,7 @@ pub fn register(ui: &AppWindow, state: &Rc<RefCell<AppState>>) {
         }
         st.is_dirty = true;
         st.revalidate();
-        refresh_ui(&ui, &mut st);
+        refresh_ui(&ui, &st);
         maybe_auto_save(&ui, &mut st);
     });
 
