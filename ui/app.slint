@@ -15,6 +15,7 @@ import {
 } from "theme.slint";
 import {
     AppButton,
+    CloseIcon,
     FilterChip,
     IconButton,
     InputField,
@@ -315,6 +316,12 @@ export component AppWindow inherits Window {
                                 enabled: root.has-file;
                                 clicked => { root.show-report(); }
                             }
+                            AppButton {
+                                text: "Fermer";
+                                dark-surface: true;
+                                enabled: root.has-file;
+                                clicked => { root.close-file(); }
+                            }
                         }
                     }
 
@@ -433,23 +440,27 @@ export component AppWindow inherits Window {
                 HorizontalLayout {
                     height: 32px;
                     spacing: 8px;
-                    Text {
-                        text: root.current-file-name;
-                        font-size: 17px;
-                        font-weight: 600;
-                        color: Palette.text-primary;
-                        overflow: elide;
-                        vertical-alignment: center;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
                         horizontal-stretch: 1;
+                        Text {
+                            text: root.current-file-name;
+                            font-size: 17px;
+                            font-weight: 600;
+                            color: Palette.text-primary;
+                            overflow: elide;
+                            vertical-alignment: center;
+                        }
+                        IconButton {
+                            clicked => { root.close-file(); }
+                            hover-changed(h) => { root.show-tip(h, "Fermer le fichier (Ctrl+W)", self.absolute-position.x, self.absolute-position.y + self.height + 6px); }
+                            CloseIcon { icon-color: Palette.text-secondary; }
+                        }
                     }
                     AppButton {
                         text: "Comparer deux mois";
                         clicked => { root.compare-month(); }
-                    }
-                    AppButton {
-                        text: "Fermer le fichier";
-                        danger: true;
-                        clicked => { root.close-file(); }
                     }
                     Text {
                         text: "Corrections groupées";
