@@ -289,6 +289,13 @@ pub fn record_history(path: &Path, summary: &ValidationSummary) -> AppResult<Vec
     Ok(entries)
 }
 
+pub fn remove_history_entry(path_str: &str) -> AppResult<Vec<HistoryEntry>> {
+    let mut entries = load_history();
+    entries.retain(|e| e.file_path != path_str);
+    save_history(&entries)?;
+    Ok(entries)
+}
+
 pub fn clear_history() -> AppResult<Vec<HistoryEntry>> {
     save_history(&[])?;
     Ok(Vec::new())

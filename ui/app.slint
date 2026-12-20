@@ -31,6 +31,7 @@ import {
 import { EditorPanel } from "editor_panel.slint";
 import { HistoryTab } from "history_tab.slint";
 import { ExportModal } from "export_modal.slint";
+import { AlertModal } from "alert_modal.slint";
 
 export { ActiveTab, EditField, FilterMode, HistoryRow, IssueItem, Palette, RowItem, SeverityLevel, SortColumn, StatusFilter }
 
@@ -142,7 +143,15 @@ export component AppWindow inherits Window {
     in-out property <bool> exp-include-totals: true;
     in-out property <bool> exp-include-obs: false;
 
+    // Modal Alerte / Erreur intégrée
+    in-out property <bool> alert-open: false;
+    in-out property <string> alert-title: "";
+    in-out property <string> alert-message: "";
+    in-out property <string> alert-path: "";
+    in-out property <bool> alert-can-remove-history: false;
+
     // Callbacks Rust
+    callback remove-alert-history-entry();
     callback new-file();
     callback close-file();
     callback open-file();
@@ -175,6 +184,12 @@ export component AppWindow inherits Window {
     // Raccourcis clavier globaux (Ctrl+S, Ctrl+O, Ctrl+Z, Ctrl+Y, flèches Haut/Bas)
     shortcut-scope := FocusScope {
         key-pressed(event) => {
+            if (root.alert-open) {
+                if (event.text == Key.Escape || event.text == Key.Return) {
+                    root.alert-open = false;
+                }
+                return accept;
+            }
             if (root.reviewing) {
                 if (event.text == Key.Escape) { root.cancel-review(); }
                 return accept;
@@ -865,5 +880,15 @@ export component AppWindow inherits Window {
         close => { root.cancel-review(); }
         confirm => { root.confirm-review(); }
         download => { root.download-review(); }
+    }
+
+    // ===== MODAL ALERTE / ERREUR =====
+    if root.alert-open : AlertModal {
+        title: root.alert-title;
+        message: root.alert-message;
+        file-path: root.alert-path;
+        can-remove-history: root.alert-can-remove-history;
+        close => { root.alert-open = false; }
+        remove-from-history => { root.remove-alert-history-entry(); }
     }
 }

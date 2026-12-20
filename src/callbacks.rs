@@ -12,8 +12,8 @@ use crate::ui_sync::*;
 use crate::*;
 use exporter::{export_excel, export_pdf, ExportOptions};
 use storage::{
-    clear_history, create_backup, load_history, read_text_lines, record_history, write_text_lines,
-    HistoryEntry,
+    clear_history, create_backup, load_history, read_text_lines, record_history,
+    remove_history_entry, write_text_lines, HistoryEntry,
 };
 use validator::{
     auto_fix_line, build_fixed_line, fix_raw_line_length, format_centimes, format_centimes_dot,
@@ -171,34 +171,112 @@ pub(crate) fn register_file_callbacks(ui: &AppWindow, state: &Rc<RefCell<AppStat
         });
     }
 
-    // Rouvrir depuis l'historique
+    // Retirer de l'historique le fichier introuvable affiché dans l'alerte
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_remove_alert_history_entry(move || {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            let target = ui.get_alert_path().to_string();
+            ui.set_alert_open(false);
+            if target.is_empty() {
+                return;
+            }
+            match remove_history_entry(&target) {
+                Ok(entries) => {
+                    ui.set_history_rows(history_to_model(&entries));
+                    ui.set_status_message(SharedString::from(
+                        "Entrée retirée de l'historique.",
+                    ));
+                }
+                Err(err) => {
+                    ui.set_status_message(SharedString::from(err.to_string()));
+                }
+            }
+        });
+    }
+
+    // Rouvrir depuis l'historique (lecture asynchrone + alerte intégrée toujours visible)
     {
         let ui_weak = ui.as_weak();
         let state = state.clone();
+        let load_timer: Rc<RefCell<Option<slint::Timer>>> = Rc::new(RefCell::new(None));
         ui.on_open_history_file(move |path_str| {
             let Some(ui) = ui_weak.upgrade() else { return };
             if !confirm_discard_unsaved(&state.borrow()) {
                 return;
             }
             let path = PathBuf::from(path_str.as_str());
-            if path.exists() {
-                load_file_into_app(&ui, &mut state.borrow_mut(), &path);
-            } else {
-                let msg = format!(
-                    "Le fichier n'est plus disponible :\n{}\n\nIl a peut-être été déplacé, renommé ou supprimé.",
-                    path.display()
-                );
-                ui.set_status_message(SharedString::from(format!(
-                    "Fichier introuvable : {}",
-                    path.display()
-                )));
-                rfd::MessageDialog::new()
-                    .set_title("Fichier introuvable")
-                    .set_description(&msg)
-                    .set_level(rfd::MessageLevel::Error)
-                    .set_buttons(rfd::MessageButtons::Ok)
-                    .show();
-            }
+            ui.set_status_message(SharedString::from(format!(
+                "Vérification et ouverture de {}...",
+                path.display()
+            )));
+
+            let (tx, rx) = std::sync::mpsc::channel::<Result<Vec<String>, (String, String)>>();
+            let worker_path = path.clone();
+            std::thread::spawn(move || {
+                let res = match std::fs::metadata(&worker_path) {
+                    Err(io_err) => Err(diagnose_unavailable_file(&worker_path, &io_err)),
+                    Ok(meta) if !meta.is_file() => Err((
+                        "Chemin invalide".to_string(),
+                        "Ce chemin ne correspond plus à un fichier valide.".to_string(),
+                    )),
+                    Ok(_) => read_text_lines(&worker_path).map_err(|e| {
+                        (
+                            "Erreur de lecture du fichier".to_string(),
+                            format!("Impossible de lire le fichier : {e}"),
+                        )
+                    }),
+                };
+                let _ = tx.send(res);
+            });
+
+            let timer = slint::Timer::default();
+            let ui_weak_poll = ui_weak.clone();
+            let state_poll = state.clone();
+            let load_timer_poll = load_timer.clone();
+            let path_poll = path;
+            timer.start(
+                slint::TimerMode::Repeated,
+                std::time::Duration::from_millis(40),
+                move || match rx.try_recv() {
+                    Ok(Ok(lines)) => {
+                        if let Some(t) = load_timer_poll.borrow_mut().take() {
+                            t.stop();
+                        }
+                        if let Some(ui) = ui_weak_poll.upgrade() {
+                            apply_loaded_lines(&ui, &mut state_poll.borrow_mut(), &path_poll, lines);
+                        }
+                    }
+                    Ok(Err((title, msg))) => {
+                        if let Some(t) = load_timer_poll.borrow_mut().take() {
+                            t.stop();
+                        }
+                        if let Some(ui) = ui_weak_poll.upgrade() {
+                            ui.set_status_message(SharedString::from(format!(
+                                "{title} : {}",
+                                path_poll.display()
+                            )));
+                            show_alert(&ui, &title, &msg, Some(&path_poll), true);
+                        }
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => {}
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        if let Some(t) = load_timer_poll.borrow_mut().take() {
+                            t.stop();
+                        }
+                        if let Some(ui) = ui_weak_poll.upgrade() {
+                            show_alert(
+                                &ui,
+                                "Erreur d'ouverture",
+                                "La lecture du fichier a été interrompue de manière inattendue.",
+                                Some(&path_poll),
+                                true,
+                            );
+                        }
+                    }
+                },
+            );
+            *load_timer.borrow_mut() = Some(timer);
         });
     }
 
